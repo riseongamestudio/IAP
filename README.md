@@ -51,7 +51,7 @@ OpenUPM với scope `com.cysharp`, vào `Packages/manifest.json`, rồi thêm pa
     }
   ],
   "dependencies": {
-    "com.riseon.iap": "3.0.0"
+    "com.riseon.iap": "4.0.0"
   }
 }
 ```
