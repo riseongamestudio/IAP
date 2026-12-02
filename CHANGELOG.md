@@ -6,6 +6,51 @@ Mọi thay đổi đáng kể của `com.riseon.iap` được ghi ở đây. Đ�
 
 ## [Unreleased]
 
+### Sửa
+
+- Người bảo trì dùng cùng revision tooling cho launcher, lint và release; validator kiểm meta/GUID ở gốc plugin `.androidlib`.
+
+### Đồng bộ chung
+
+- Người bảo trì dùng launcher, checklist và workflow lint/release cùng revision UPM có kiểm SHA/digest. Dev chạy `python tools/riseon.py check` theo CONTRIBUTING; repo nguồn giữ tooling ngoài archive package.
+
+- Người dùng tra repository nguồn từ metadata package và cài đúng version của manifest trong ví dụ README. Người bảo trì kiểm bytes C# trong worktree, Git blob và archive trước khi phát hành; version giữ nguyên tới bước phát hành.
+
+### Đổi
+
+- Game nhận bootstrap IAP ở `AfterSceneLoad`, sau `Awake`/`OnEnable` của scene đầu.
+  Dev đăng ký event/chờ readiness từ `Awake`; chỉ mua khi sản phẩm Available.
+- Thu API `IapProduct.Value/Currency/Description`, `IapOrder.Type/TransactionId`
+  và `IapPurchase.TransactionId` vào nội bộ hoặc bỏ dữ liệu không dùng. Dev lấy
+  revenue qua `IapSdk.Purchased` (`IapPurchase.Value/Currency/OrderId`); granter
+  tiếp tục dùng `Product`, `ProductId`, `Quantity`, `Requested`.
+- Pack cần Utils Core tối thiểu **3.0.0**. Dev dùng source local trỏ Utils local
+  qua `file:` trong project thử cho tới khi dependency được phát hành.
+- Dev chủ động Preview Refactor để xem allowlist script, rồi Refactor and Apply
+  trước khi sinh enum mới. Apply chỉ ghi catalog; import chỉ báo pending, giữ
+  nguyên script và số serialize. Refactor dùng symbol qua API Utils mới.
+- Dev đọc hướng dẫn chi tiết trong Catalog, Purchases, Sdk và FakeStore; các file
+  runtime chuyển theo khái niệm, giữ GUID và field key serialize.
+
+### Sửa
+
+- Fake sheet chuyển EventSystem tự tạo cho sheet kế tiếp trước khi sheet cũ bị hủy,
+  giữ input khi mua liên tiếp và giải phóng input owner khi sheet cuối đóng.
+- Trang và build check parse đủ RSA/SPKI thay vì chỉ byte đầu; `MA==` bị chặn.
+- Google Play receipt chỉ được cấp/ghi ownership khi dữ liệu đã ký khớp product,
+  purchase token, trạng thái đã mua, bundle và quantity dương của cart.
+- Dev Alt+click mũi tên hoặc tiêu đề product/Fake Store để gập/mở mọi property con.
+- XML `PurchaseAsync` và `IapResult.Purchased` mô tả đúng thời điểm đã gửi xác nhận;
+  chỉ event Purchased theo callback xác nhận của cửa hàng.
+- Editor dùng internal field và nameof cho serialized paths/callback; const
+  PascalCase, XML từng ý và comment mẫu tiếng Anh.
+- Helper riêng của một owner trong runtime, drawer và generator nằm trong hàm
+  sử dụng, nhận context tường minh; DLL generator được build từ source tương ứng.
+- Editor biên dịch nhánh Android của giao diện fake store; lựa chọn input module
+  giữ compile guard cho dependency tùy chọn, comment dùng chính tả Mỹ.
+- Dev giữ gate readiness khi lỗi kết nối, đọc Console/SDK để sửa nguyên nhân;
+  hướng dẫn phân biệt lỗi retryable theo backoff và lỗi terminal được log.
+
 ## [3.0.0] - 2026-11-26
 
 ### Đổi

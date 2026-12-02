@@ -5,6 +5,7 @@
         "UniTask",
         "RiseOn.Utils",
         "Unity.Purchasing",
+        "Unity.Purchasing.Utilities",
         "Unity.Purchasing.Security",
         "Unity.Purchasing.SecurityStub",
         "Unity.Purchasing.SecurityCore",

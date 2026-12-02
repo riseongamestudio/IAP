@@ -10,8 +10,8 @@ using UnityEngine;
 namespace RiseOn.Iap.Editor {
     /// <summary>
     /// The products as the pack's source generator reads them, one "number Member" line each; it compiles them into RiseOn.Iap as <see cref="IapProductId"/>.<br/>
-    /// Written when Apply is pressed or chosen as the settings page closes, and when the asset is imported from elsewhere (a pull, a merge) while the page is closed; never by hand.<br/>
-    /// A write renames the members the project's scripts name too, so they keep compiling.
+    /// Written only by an explicit catalog action; imports report pending work without modifying assets or scripts.<br/>
+    /// Symbol refactoring has a separate preview and action before the catalog is regenerated.
     /// </summary>
     internal sealed class IapProductsFile : AssetPostprocessor {
         // Unity hands a project's *.{generator assembly}.additionalfile to that generator.
@@ -48,9 +48,11 @@ namespace RiseOn.Iap.Editor {
             foreach (var group in products.Where(product => product.entry.Number > 0).GroupBy(product => product.entry.Number).Where(group => group.Count() > 1)) {
                 yield return Issue(settings, $"Products {string.Join(", ", group.Select(product => product.entry.Id))} share the number {group.Key}. Remove the one serialized enum fields do not mean and add it again for a new number.", group.Last().index);
             }
-        }
 
-        private static SettingsIssue Issue(IapSettings settings, string message, int index) => new(BuildTarget.NoTarget, true, message, fieldAsset: settings, fieldPath: $"products.Array.data[{index}].id");
+            static SettingsIssue Issue(IapSettings settings, string message, int index) {
+                return new SettingsIssue(BuildTarget.NoTarget, true, message, fieldAsset: settings, fieldPath: $"{nameof(IapSettings.products)}.Array.data[{index}].{nameof(IapSettings.Entry.id)}");
+            }
+        }
 
         /// <summary>The file says what the products say.</summary>
         internal static bool IsCurrent(IapSettings settings) => FileText() == Text(settings);
@@ -71,19 +73,42 @@ namespace RiseOn.Iap.Editor {
         }
 
         /// <summary>
-        /// Numbers the products, then writes the file when its text would change and nothing stops it, renaming the members the project's scripts name first; Unity recompiles after.
+        /// Numbers the products and writes the catalog after an explicit Apply; this never refactors scripts.
         /// </summary>
         internal static void Sync(IapSettings settings) {
             Number(settings);
             if (!IsPending(settings)) return;
 
-            var renamed = CodeRename.Members(nameof(IapProductId), Renames(settings));
             Directory.CreateDirectory(System.IO.Path.GetDirectoryName(Path)!);
             File.WriteAllText(Path, Text(settings), new UTF8Encoding(false));
             Remember(settings);
-            // One refresh, so the renamed scripts and the new members compile together.
             AssetDatabase.Refresh();
-            if (renamed.Count > 0) Debug.Log($"IAP: renamed products in {string.Join(", ", renamed)}");
+
+            static void Number(IapSettings settings) {
+                var asset    = new SerializedObject(settings);
+                var products = asset.FindProperty(nameof(IapSettings.products));
+                for (var i = 0; i < products.arraySize; ++i) {
+                    var number = products.GetArrayElementAtIndex(i).FindPropertyRelative(nameof(IapSettings.Entry.number));
+                    if (number.intValue > 0) continue;
+
+                    number.intValue = settings.NewNumber();
+                    asset.ApplyModifiedPropertiesWithoutUndo();
+                }
+
+                AssetDatabase.SaveAssetIfDirty(settings);
+            }
+        }
+
+        /// <summary>Captures both catalog states so a reviewed refactor cannot apply after another edit or import.</summary>
+        internal static string Revision(IapSettings settings) {
+            return FileText() + "\0" + JsonUtility.ToJson(settings);
+        }
+
+        /// <summary>Applies only the reviewed scripts before generating the new enum in the same refresh.</summary>
+        internal static void Refactor(IapSettings settings, CodeRename.Plan plan, string revision) {
+            if (revision != Revision(settings) || !IsPending(settings)) throw new InvalidOperationException("IAP: catalog preview is stale; preview again.");
+            CodeRename.Apply(plan);
+            Sync(settings);
         }
 
         /// <summary>Keeps the products while the file matches them, so <see cref="Revert"/> can come back to them; the page calls it as it draws.</summary>
@@ -156,21 +181,6 @@ namespace RiseOn.Iap.Editor {
             return builder.ToString();
         }
 
-        /// <summary>Numbers the products a hand edit left without one; the page numbers the ones its + button adds.</summary>
-        private static void Number(IapSettings settings) {
-            var asset    = new SerializedObject(settings);
-            var products = asset.FindProperty("products");
-            for (var i = 0; i < products.arraySize; ++i) {
-                var number = products.GetArrayElementAtIndex(i).FindPropertyRelative("number");
-                if (number.intValue > 0) continue;
-
-                number.intValue = settings.NewNumber();
-                asset.ApplyModifiedPropertiesWithoutUndo();
-            }
-
-            AssetDatabase.SaveAssetIfDirty(settings);
-        }
-
         private static string Text(IapSettings settings) {
             var text = new StringBuilder();
             foreach (var entry in settings.Products.Where(entry => entry.Id.Length > 0).OrderBy(entry => entry.Number)) {
@@ -186,7 +196,7 @@ namespace RiseOn.Iap.Editor {
             if (!imported.Any(path => System.IO.Path.GetFileNameWithoutExtension(path) is IapSettings.ResourceName) && !deleted.Contains(Path)) return;
 
             var settings = IapSettingsProvider.Find();
-            if (settings) Sync(settings);
+            if (settings && IsPending(settings)) Debug.LogWarning($"IAP: catalog changes are pending. Open Project Settings > RiseOn > IAP to preview refactoring or Apply; importing never changes scripts or assigns numbers.");
         }
     }
 }

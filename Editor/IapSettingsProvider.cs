@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Security.Cryptography;
 using System.Text.RegularExpressions;
 using RiseOn.Utils.Editor;
 using UnityEditor;
@@ -28,6 +29,8 @@ namespace RiseOn.Iap.Editor {
         private static bool reloading;
 
         private static readonly SettingsTree tree = new();
+        private static CodeRename.Plan refactorPlan;
+        private static string refactorRevision;
 
         [InitializeOnLoadMethod]
         private static void WatchReload() {
@@ -61,6 +64,17 @@ namespace RiseOn.Iap.Editor {
                 }
               , keywords = new[] { "iap", "purchase", "product", "store", "google play", "app store" }
             };
+
+            static void AskOnLeave(IapSettings settings) {
+                var message = $"The products changed since {nameof(IapProductId)} was last written. Apply writes only the catalog; it does not refactor scripts. Use Preview Refactor on the page before applying renamed products if scripts need updating.";
+                var revert  = IapProductsFile.RevertProblem();
+                if (revert == null) {
+                    if (EditorUtility.DisplayDialog("IAP", message, "Apply", "Discard")) IapProductsFile.Sync(settings);
+                    else IapProductsFile.Revert(settings);
+                } else if (EditorUtility.DisplayDialog("IAP", $"{message} They cannot be discarded: {revert.Substring(revert.IndexOf('\n') + 1)}", "Apply", "Later")) {
+                    IapProductsFile.Sync(settings);
+                }
+            }
         }
 
         /// <summary>The whole page for one settings asset.</summary>
@@ -69,39 +83,48 @@ namespace RiseOn.Iap.Editor {
             DrawApply(settings);
 
             tree.Draw(settings);
-        }
 
-        // The page's edits until they are applied or reverted; otherwise Unity stopping before the write, or a file edited by hand.
-        private static void DrawApply(IapSettings settings) {
-            if (IapProductsFile.IsCurrent(settings)) {
-                IapProductsFile.Remember(settings);
-                return;
-            }
+            static void DrawApply(IapSettings settings) {
+                if (IapProductsFile.IsCurrent(settings)) {
+                    IapProductsFile.Remember(settings);
+                    return;
+                }
 
-            if (!IapProductsFile.IsPending(settings)) return;
+                if (!IapProductsFile.IsPending(settings)) return;
 
-            var renames = IapProductsFile.Renames(settings);
-            var renamed = renames.Count == 0 ? "" : $" Apply also renames {string.Join(", ", renames.Select(rename => $"{nameof(IapProductId)}.{rename.From} to {rename.To}"))} in the project's scripts.";
-            var revert  = IapProductsFile.RevertProblem();
-            var picked  = HelpBoxUtils.Draw($"{IapProductsFile.Path} does not list the products yet, so {nameof(IapProductId)} is out of date and builds stop. Apply writes it; Revert takes the products back to the last time they matched it.{renamed}", MessageType.Warning,
-                // Revert then Apply, as Unity's import settings order them.
-                (new GUIContent("Revert", revert ?? "Takes the products back to the last time they matched the products file"), revert == null), (new GUIContent("Apply", $"Writes the products file; Unity recompiles {nameof(IapProductId)}"), true));
-            if (picked == 1) IapProductsFile.Sync(settings);
-            if (picked != 0) return;
+                var renames = IapProductsFile.Renames(settings);
+                var renamed = renames.Count == 0 ? "" : $" Renamed members: {string.Join(", ", renames.Select(rename => $"{nameof(IapProductId)}.{rename.From} to {rename.To}"))}. Apply writes only the catalog. Preview Refactor lists script changes before a separate action writes them.";
+                var revert  = IapProductsFile.RevertProblem();
+                var picked  = HelpBoxUtils.Draw($"{IapProductsFile.Path} does not list the products yet, so {nameof(IapProductId)} is out of date and builds stop. Apply writes it; Revert takes the products back to the last time they matched it.{renamed}", MessageType.Warning,
+                    // Revert then Apply, as Unity's import settings order them.
+                    (new GUIContent("Revert", revert ?? "Takes the products back to the last time they matched the products file"), revert == null), (new GUIContent("Apply", $"Writes the products file; Unity recompiles {nameof(IapProductId)}"), true));
+                if (picked == 1) {
+                    IapProductsFile.Sync(settings);
+                    refactorPlan = null;
+                    GUIUtility.ExitGUI();
+                }
+                if (picked == 0) {
+                    IapProductsFile.Revert(settings);
+                    refactorPlan = null;
+                    GUIUtility.ExitGUI();
+                }
 
-            IapProductsFile.Revert(settings);
-            GUIUtility.ExitGUI();
-        }
-
-        // Discard needs what the file last matched; without it the choice is to apply now or leave the file waiting, with builds stopped.
-        private static void AskOnLeave(IapSettings settings) {
-            var message = $"The products changed since {nameof(IapProductId)} was last written.";
-            var revert  = IapProductsFile.RevertProblem();
-            if (revert == null) {
-                if (EditorUtility.DisplayDialog("IAP", message, "Apply", "Discard")) IapProductsFile.Sync(settings);
-                else IapProductsFile.Revert(settings);
-            } else if (EditorUtility.DisplayDialog("IAP", $"{message} They cannot be discarded: {revert.Substring(revert.IndexOf('\n') + 1)}", "Apply", "Later")) {
-                IapProductsFile.Sync(settings);
+                if (renames.Count == 0) return;
+                var revision = IapProductsFile.Revision(settings);
+                if (refactorRevision != revision) refactorPlan = null;
+                if (GUILayout.Button(new GUIContent("Preview Refactor", "Finds references to the old enum members by symbol; writes no scripts"))) {
+                    refactorPlan = null;
+                    refactorPlan = CodeRename.Preview(typeof(IapProductId), renames);
+                    refactorRevision = revision;
+                }
+                if (refactorPlan == null) return;
+                var files = refactorPlan.Paths.Count == 0 ? "No script references need changes." : string.Join("\n", refactorPlan.Paths);
+                EditorGUILayout.HelpBox($"Refactor may write only these scripts before Apply regenerates the enum:\n{files}", MessageType.Info);
+                if (GUILayout.Button(new GUIContent("Refactor and Apply", "Writes the reviewed scripts and then the catalog; stale previews stop without modifying scripts"))) {
+                    IapProductsFile.Refactor(settings, refactorPlan, refactorRevision);
+                    refactorPlan = null;
+                    GUIUtility.ExitGUI();
+                }
             }
         }
 
@@ -115,7 +138,7 @@ namespace RiseOn.Iap.Editor {
             var ids = settings.Products.Select(entry => entry.Id).ToList();
             foreach (var id in ids.Distinct()) {
                 // The first product with the id, for Edit.
-                var field = $"products.Array.data[{ids.IndexOf(id)}].id";
+                var field = $"{nameof(IapSettings.products)}.Array.data[{ids.IndexOf(id)}].{nameof(IapSettings.Entry.id)}";
                 if (id.Length == 0) {
                     yield return new SettingsIssue(BuildTarget.NoTarget, true, "A product has no id.", fieldAsset: settings, fieldPath: field);
                 } else if (!productIdPattern.IsMatch(id) || id.StartsWith("android.test")) {
@@ -130,7 +153,7 @@ namespace RiseOn.Iap.Editor {
                 var entry = settings.Products[i];
                 if (entry.Type is not IapProductType.Consumable) continue;
 
-                var field = $"products.Array.data[{i}].granter";
+                var field = $"{nameof(IapSettings.products)}.Array.data[{i}].{nameof(IapSettings.Entry.granter)}";
                 var name  = entry.Id.Length > 0 ? entry.Id : "A consumable";
                 if (entry.Granter == null) {
                     yield return new SettingsIssue(BuildTarget.NoTarget, true, $"{name} has no Granter, so its purchases would never be given nor confirmed, and Google Play refunds them after three days.", fieldAsset: settings, fieldPath: field);
@@ -148,47 +171,89 @@ namespace RiseOn.Iap.Editor {
             }
 
             if (!applePrefixPattern.IsMatch(settings.ApplePrefix)) {
-                yield return new SettingsIssue(BuildTarget.iOS, true, "The Apple prefix takes letters, digits, '_', '.' and '-', as App Store product ids do.", fieldAsset: settings, fieldPath: "applePrefix");
+                yield return new SettingsIssue(BuildTarget.iOS, true, "The Apple prefix takes letters, digits, '_', '.' and '-', as App Store product ids do.", fieldAsset: settings, fieldPath: nameof(IapSettings.applePrefix));
             }
 
             if (settings.FakeStore) {
                 yield return new SettingsIssue(BuildTarget.NoTarget, false, "Fake Store is on: builds charge nothing and check no receipt. Turn it off before shipping.", "Turn off", () => TurnOffFakeStore(settings));
             } else if (settings.Products.Count > 0) {
                 if (settings.GooglePlayKey.Length == 0) {
-                    yield return new SettingsIssue(BuildTarget.Android, true, "The Google Play key is empty, so no purchase could be checked.", fieldAsset: settings, fieldPath: "googlePlayKey");
+                    yield return new SettingsIssue(BuildTarget.Android, true, "The Google Play key is empty, so no purchase could be checked.", fieldAsset: settings, fieldPath: nameof(IapSettings.googlePlayKey));
                 } else if (!IsPublicKey(settings.GooglePlayKey)) {
                     yield return new SettingsIssue(BuildTarget.Android, true, "The Google Play key is not the base64 public key from Play Console > Monetization setup > Licensing.",
-                                                   fieldAsset: settings, fieldPath: "googlePlayKey");
+                                                   fieldAsset: settings, fieldPath: nameof(IapSettings.googlePlayKey));
                 }
             }
-        }
 
-        // TypeCache sees Editor assemblies too, and Play mode loads them, so only a build would miss the class.
-        private static bool InBuilds(Type type) {
-            playerAssemblies ??= new HashSet<string>(CompilationPipeline.GetAssemblies(AssembliesType.PlayerWithoutTestAssemblies).Select(assembly => assembly.name));
-            return playerAssemblies.Contains(type.Assembly.GetName().Name);
+            static void TurnOffFakeStore(IapSettings settings) {
+                var serialized = new SerializedObject(settings);
+                serialized.FindProperty(nameof(IapSettings.fakeStore)).boolValue = false;
+                serialized.ApplyModifiedProperties();
+            }
+
+            static bool IsPublicKey(string key) {
+                try {
+                    var bytes = Convert.FromBase64String(key);
+                    var position = 0;
+                    var outer = Element(bytes, ref position, bytes.Length, 0x30);
+                    if (outer != bytes.Length) return false;
+                    var algorithm = Element(bytes, ref position, outer, 0x30);
+                    var oid = Element(bytes, ref position, algorithm, 0x06);
+                    var rsaOid = new byte[] { 0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01, 0x01 };
+                    if (oid - position != rsaOid.Length) return false;
+                    for (var i = 0; i < rsaOid.Length; i++) if (bytes[position++] != rsaOid[i]) return false;
+                    if (Element(bytes, ref position, algorithm, 0x05) != position || position != algorithm) return false;
+                    var bits = Element(bytes, ref position, outer, 0x03);
+                    if (bits != outer || position >= bits || bytes[position++] != 0) return false;
+                    var sequence = Element(bytes, ref position, bits, 0x30);
+                    if (sequence != bits) return false;
+                    var modulus = Integer(bytes, ref position, sequence);
+                    var exponent = Integer(bytes, ref position, sequence);
+                    if (position != sequence || (modulus[^1] & 1) == 0 || (exponent[^1] & 1) == 0 || exponent.Length == 1 && exponent[0] < 3) return false;
+                    using var rsa = RSA.Create();
+                    rsa.ImportParameters(new RSAParameters { Modulus = modulus, Exponent = exponent });
+                    return true;
+                } catch (Exception exception) when (exception is FormatException or CryptographicException or ArgumentException) {
+                    return false;
+                }
+
+                static int Element(byte[] bytes, ref int position, int end, int tag) {
+                    if (position + 2 > end || bytes[position++] != tag) throw new FormatException("Invalid DER tag");
+                    var length = (int) bytes[position++];
+                    if ((length & 0x80) != 0) {
+                        var count = length & 0x7f;
+                        if (count is 0 or > 4 || position + count > end || bytes[position] == 0) throw new FormatException("Invalid DER length");
+                        long size = 0;
+                        for (var i = 0; i < count; i++) size = (size << 8) | bytes[position++];
+                        if (size < 128 || size > end - position) throw new FormatException("Invalid DER length");
+                        length = (int) size;
+                    }
+                    if (length > end - position) throw new FormatException("Truncated DER");
+                    return position + length;
+                }
+
+                static byte[] Integer(byte[] bytes, ref int position, int end) {
+                    var limit = Element(bytes, ref position, end, 0x02);
+                    if (position == limit || (bytes[position] & 0x80) != 0) throw new FormatException("Invalid RSA integer");
+                    if (bytes[position] == 0) {
+                        if (++position == limit || (bytes[position] & 0x80) == 0) throw new FormatException("Noncanonical RSA integer");
+                    }
+                    var value = new byte[limit - position];
+                    Buffer.BlockCopy(bytes, position, value, 0, value.Length);
+                    position = limit;
+                    return value;
+                }
+            }
+
+            static bool InBuilds(Type type) {
+                playerAssemblies ??= new HashSet<string>(CompilationPipeline.GetAssemblies(AssembliesType.PlayerWithoutTestAssemblies).Select(assembly => assembly.name));
+                return playerAssemblies.Contains(type.Assembly.GetName().Name);
+            }
         }
 
         // GetAssemblies takes some 150 ms and the page asks on every GUI event; a recompile reloads the domain, which
         // clears this with the assemblies it lists.
         private static HashSet<string> playerAssemblies;
-
-        // Through a SerializedObject, so an undo brings it back.
-        private static void TurnOffFakeStore(IapSettings settings) {
-            var serialized = new SerializedObject(settings);
-            serialized.FindProperty("fakeStore").boolValue = false;
-            serialized.ApplyModifiedProperties();
-        }
-
-        // The Play Console's key is a base64 DER SubjectPublicKeyInfo, which starts with an ASN.1 sequence.
-        private static bool IsPublicKey(string key) {
-            try {
-                var bytes = Convert.FromBase64String(key);
-                return bytes.Length > 0 && bytes[0] == 0x30;
-            } catch (FormatException) {
-                return false;
-            }
-        }
 
         /// <summary>The project's asset wherever it is, Resources or not; null when the project never saved one.</summary>
         internal static IapSettings Find() => SettingsAssetUtils.Find<IapSettings>(IapSettings.ResourceName);
@@ -206,6 +271,8 @@ namespace RiseOn.Iap.Editor {
         public int callbackOrder => int.MinValue;
 
         public void OnPreprocessBuild(BuildReport report) {
+            if (report.summary.platform is not (BuildTarget.Android or BuildTarget.iOS or BuildTarget.StandaloneWindows or BuildTarget.StandaloneWindows64
+                or BuildTarget.StandaloneOSX or BuildTarget.StandaloneLinux64 or BuildTarget.WebGL)) throw new BuildFailedException($"IAP: {report.summary.platform} is unsupported; choose Android, iOS, Windows, macOS, Linux or WebGL in Build Profiles.");
             var settings = IapSettingsProvider.Find();
             if (!settings) return;
 

@@ -6,8 +6,8 @@ using UnityEngine;
 
 namespace RiseOn.Iap.Editor {
     /// <summary>
-    /// A product of the Products list as a header line, the id in the label column and the type in the value column, whose arrow opens what goes with the product
-    /// under it: a consumable's Granter as Odin draws it, and a Fake Store foldout with what the fake store returns for it. Every value keeps to the type's column.<br/>
+    /// A product header places its id in the label column and its type in the value column; its arrow opens the Granter and Fake Store fields.<br/>
+    /// Every value keeps to the type's column.<br/>
     /// Written through the value entries, with undo; its number is for serialized fields only.
     /// </summary>
     internal sealed class IapEntryDrawer : OdinValueDrawer<IapSettings.Entry> {
@@ -21,31 +21,32 @@ namespace RiseOn.Iap.Editor {
         private static readonly GUIContent descriptionLabel = new("Description");
 
         protected override void DrawPropertyLayout(GUIContent label) {
-            var id      = Property.Children["id"];
-            var type    = Property.Children["type"];
-            var granter = Property.Children["granter"];
+            var id      = Property.Children[nameof(IapSettings.Entry.id)];
+            var type    = Property.Children[nameof(IapSettings.Entry.type)];
+            var granter = Property.Children[nameof(IapSettings.Entry.granter)];
             var asset   = (Object) Property.Tree.WeakTargets[0];
 
             // The id as a section's title field: as wide as its text, at least as wide as most ids need so that the list's ids line up, and never closer than the inset
             // to the value column, even where the column is narrower than that least.
-            const float least = 120;
+            const float Least = 120;
             // Placed by the item rather than the layout, which moves it by a margin once the item opens.
             var line      = SectionRows.MarkFirstRow(EditorGUILayout.GetControlRect());
             var valueRect = Rect.MinMaxRect(line.x + EditorGUIUtility.labelWidth + Section.LabelGap, line.y, line.xMax, line.yMax);
             var text      = (id.ValueEntry.WeakSmartValue as string ?? "").Trim();
             var arrowRect = new Rect(line.x, line.y, Arrow, line.height);
-            var idWidth   = Mathf.Max(0, Mathf.Min(Mathf.Max(EditorStyles.textField.CalcSize(new GUIContent(text)).x + Section.Inset, least), valueRect.x - Section.Inset - arrowRect.xMax));
+            var idWidth   = Mathf.Max(0, Mathf.Min(Mathf.Max(EditorStyles.textField.CalcSize(new GUIContent(text)).x + Section.Inset, Least), valueRect.x - Section.Inset - arrowRect.xMax));
             var idRect    = new Rect(arrowRect.xMax, line.y, idWidth, line.height);
 
             // Open while the Edit button of an issue on the page waits to reach its field, which may be under the line.
             var open = Property.State.Expanded || SettingsFocus.Asset == asset;
-            if (EditorGUI.Foldout(arrowRect, open, GUIContent.none, true) != open) Property.State.Expanded = !open;
+            var alt = Event.current.alt;
+            if (EditorGUI.Foldout(arrowRect, open, GUIContent.none, true) != open) Fold(Property, !open, alt);
 
             // The label column's place past the id folds too, as a title does.
             var rest = Rect.MinMaxRect(idRect.xMax, line.y, valueRect.x, line.yMax);
             var e    = Event.current;
             if (e.type is EventType.MouseDown && e.button == 0 && rest.Contains(e.mousePosition)) {
-                Property.State.Expanded = !open;
+                Fold(Property, !open, e.alt);
                 e.Use();
             }
 
@@ -68,43 +69,54 @@ namespace RiseOn.Iap.Editor {
                 // Other types keep a granter picked before, which the pack ignores, so a type changed back finds it again.
                 if (type.ValueEntry.WeakSmartValue is IapProductType.Consumable) granter.Draw(granterLabel);
 
-                FakeStore();
+                FakeStore(this);
                 GUIHelper.PopLabelWidth();
                 GUILayout.EndVertical();
                 GUILayout.EndHorizontal();
             }
 
             SirenixEditorGUI.EndFadeGroup();
-        }
 
-        // A foldout, its fold kept on the title as the row's own is on the product; its fields one level in, under its text.
-        private void FakeStore() {
-            var title = Property.Children["title"];
-            var fold  = Line(out _);
-            title.State.Expanded = EditorGUI.Foldout(Rect.MinMaxRect(fold.x, fold.y, fold.x + EditorGUIUtility.labelWidth, fold.yMax), title.State.Expanded, fakeStoreLabel, true);
-            if (SirenixEditorGUI.BeginFadeGroup(title, title.State.Expanded)) {
-                Text(title, titleLabel);
-                Price(Property.Children["price"], priceLabel);
-                Text(Property.Children["description"], descriptionLabel);
+            static void FakeStore(IapEntryDrawer context) {
+                var title = context.Property.Children[nameof(IapSettings.Entry.title)];
+                var fold  = Line(out _);
+                var alt = Event.current.alt;
+                var open = EditorGUI.Foldout(Rect.MinMaxRect(fold.x, fold.y, fold.x + EditorGUIUtility.labelWidth, fold.yMax), title.State.Expanded, fakeStoreLabel, true);
+                if (open != title.State.Expanded) {
+                    Fold(title, open, alt);
+                    if (alt) {
+                        Fold(context.Property.Children[nameof(IapSettings.Entry.price)], open, true);
+                        Fold(context.Property.Children[nameof(IapSettings.Entry.description)], open, true);
+                    }
+                }
+                if (SirenixEditorGUI.BeginFadeGroup(title, title.State.Expanded)) {
+                    Text(title, titleLabel);
+                    Price(context.Property.Children[nameof(IapSettings.Entry.price)], priceLabel);
+                    Text(context.Property.Children[nameof(IapSettings.Entry.description)], descriptionLabel);
+                }
+
+                SirenixEditorGUI.EndFadeGroup();
+
+                static void Price(InspectorProperty field, GUIContent label) {
+                    Line(out var rect, Section.Indent, label);
+                    EditorGUI.BeginChangeCheck();
+                    var value = EditorGUI.DelayedFloatField(rect, field.ValueEntry.WeakSmartValue is float price ? price : 0);
+                    if (EditorGUI.EndChangeCheck()) field.ValueEntry.WeakSmartValue = (float) System.Math.Round(Mathf.Max(0, value), 2);
+                }
+
+                // Delayed, as the id.
+                static void Text(InspectorProperty field, GUIContent label) {
+                    Line(out var rect, Section.Indent, label);
+                    EditorGUI.BeginChangeCheck();
+                    var value = EditorGUI.DelayedTextField(rect, field.ValueEntry.WeakSmartValue as string ?? "");
+                    if (EditorGUI.EndChangeCheck()) field.ValueEntry.WeakSmartValue = value;
+                }
             }
-
-            SirenixEditorGUI.EndFadeGroup();
         }
 
-        // Delayed, as the id.
-        private static void Text(InspectorProperty field, GUIContent label) {
-            Line(out var rect, Section.Indent, label);
-            EditorGUI.BeginChangeCheck();
-            var value = EditorGUI.DelayedTextField(rect, field.ValueEntry.WeakSmartValue as string ?? "");
-            if (EditorGUI.EndChangeCheck()) field.ValueEntry.WeakSmartValue = value;
-        }
-
-        // At 0 or above, to the cent.
-        private static void Price(InspectorProperty field, GUIContent label) {
-            Line(out var rect, Section.Indent, label);
-            EditorGUI.BeginChangeCheck();
-            var value = EditorGUI.DelayedFloatField(rect, field.ValueEntry.WeakSmartValue is float price ? price : 0);
-            if (EditorGUI.EndChangeCheck()) field.ValueEntry.WeakSmartValue = (float) System.Math.Round(Mathf.Max(0, value), 2);
+        private static void Fold(InspectorProperty property, bool open, bool alt) {
+            property.State.Expanded = open;
+            if (alt) Section.SetExpandedRecursively(property, open);
         }
 
         // A line: its label from the indent, and its value where a row's own label would end, in line with the page's values.
