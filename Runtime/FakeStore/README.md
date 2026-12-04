@@ -8,7 +8,10 @@ build bật Fake Store. Sản phẩm mang Title, Description, Price của trang 
 kiểu `$0.99`, tiền tệ USD).
 
 Dev đặt UI game trong dải sorting order 0–9999; bảng thanh toán của fake store dùng
-sorting order 32000 trong dải giả lập native/OS 30000–32767.
+sorting order mặc định 32000 trong dải giả lập native/OS 30000–32767. Dev sửa
+**Fake Store Order** tại **Project Settings > RiseOn > IAP > Stores** khi cần xếp
+panel cùng Canvas/UITK khác. Đây là order của PanelSettings, không phải order của
+sheet OS/store thật.
 
 Mỗi lần mua, bảng thanh toán của fake store trượt lên từ đáy màn hình,
 vẽ như bảng thanh toán test của cửa hàng mà build mua, bảng mà tester gặp khi mua bằng
@@ -53,9 +56,14 @@ rồi trượt xuống. Pack nhận câu trả lời lúc bảng bắt đầu tr
 hoãn chờ trả lời, mua lại đúng món đó trả `Failed` ngay, không mở bảng.
 
 Bảng và 8 giây chờ của giao dịch hoãn tính theo thời gian thực, không theo
-`Time.timeScale`, nên vẫn chạy đúng hạn khi game dừng thời gian dưới shop. Scene không
-có EventSystem thì bảng tự thêm một cái, dùng module của Input System khi project cài và
-bật Input System.
+`Time.timeScale`, nên vẫn chạy đúng hạn khi game dừng thời gian dưới shop. Tester dùng bảng **UI Toolkit / UIDocument**: scene không có EventSystem vẫn dùng
+được default event system của UITK. Dev dùng chung uGUI phải cấu hình EventSystem/module
+đúng Input Handling của project; pack không thêm hay sửa EventSystem. Bảng nhận pointer,
+Tab, phím điều hướng, Submit và Cancel; game tự gate raw gameplay input khi mua.
+Bảng cập nhật màu khi theme nền tảng/Editor đổi lúc đang mở, giữ thẻ và kết quả đang chờ.
+
+Dev dùng giao diện fake để kiểm thử; settings không có View Prefab cho simulation.
+Người chơi thanh toán qua sheet thật của store/OS, do store quyết định giao diện.
 
 Món không tiêu hao và gói đăng ký đã mua chỉ còn trong phiên chơi đó: mở lại game là
 mất, `IapSdk.Owns` thành `false`. Restore trong cùng phiên trả lại chúng ở dạng đã xác

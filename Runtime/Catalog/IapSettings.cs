@@ -84,6 +84,10 @@ namespace RiseOn.Iap {
                + "holds, and a sheet asks how each purchase ends. It charges nothing and checks no receipt. The Editor always buys from it, ticked or not.")]
         internal bool fakeStore;
 
+        [SerializeField, SectionGroup("Stores"), LabelText("Fake Store Order")]
+        [Tooltip("The fake store panel's sorting order. The project convention defaults to 32000, in the native simulation band; change it to fit the game's panels and canvases.")]
+        internal int fakeStoreSortingOrder = 32000;
+
         [SerializeField, SectionList(Item = "product", Foldable = true, New = nameof(NewEntry))]
         [Tooltip("Ids as in the Play Console; on the App Store each gets the Apple prefix. Code names them as IapProductId members: no_ads is IapProductId.NoAds. "
                + "A consumable takes a Granter, the game's class that gives its content; the arrow before the id opens it, with what the fake store returns.")]

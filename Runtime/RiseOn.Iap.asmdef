@@ -8,9 +8,7 @@
         "Unity.Purchasing.Utilities",
         "Unity.Purchasing.Security",
         "Unity.Purchasing.SecurityStub",
-        "Unity.Purchasing.SecurityCore",
-        "UnityEngine.UI",
-        "Unity.InputSystem"
+        "Unity.Purchasing.SecurityCore"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],
@@ -21,12 +19,6 @@
     "defineConstraints": [
         "ODIN_INSPECTOR"
     ],
-    "versionDefines": [
-        {
-            "name": "com.unity.inputsystem",
-            "expression": "1.0.0",
-            "define": "IAP_SUPPORT_INPUTSYSTEM"
-        }
-    ],
+    "versionDefines": [],
     "noEngineReferences": false
 }

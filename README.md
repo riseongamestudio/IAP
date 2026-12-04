@@ -51,7 +51,7 @@ OpenUPM với scope `com.cysharp`, vào `Packages/manifest.json`, rồi thêm pa
     }
   ],
   "dependencies": {
-    "com.riseon.iap": "4.0.1"
+    "com.riseon.iap": "4.0.2"
   }
 }
 ```
@@ -106,6 +106,12 @@ bằng [fake store](Runtime/FakeStore/README.md), và đặt nút Restore của 
 | [Giao dịch và granter](Runtime/Purchases/README.md) | Cấp/lưu món tiêu hao, gọi mua và nghe event |
 | [SDK](Runtime/Sdk/README.md) | Thời điểm khởi động, receipt, readiness và đường lỗi |
 | [Fake store](Runtime/FakeStore/README.md) | Thử mua, delayed approval và quyền sở hữu mà không thanh toán |
+
+Dev kiểm thử giao diện Fake Store bằng UI Toolkit, không cần EventSystem trong scene.
+Dev chỉnh **Fake Store Order** trong mục **Stores** của settings IAP (mặc định `32000`).
+Dev dùng uGUI cùng UITK cấu hình input module của game theo backend đang bật;
+pack không tạo EventSystem. Module `com.unity.modules.uielements` đi kèm Unity 6.
+Tester đổi theme nền tảng/Editor để kiểm cả light/dark. Sheet thanh toán thật do store sở hữu.
 
 ## Lịch sử thay đổi
 

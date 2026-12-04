@@ -1,0 +1,20 @@
+.iap-modal { position: absolute; left: 0; right: 0; top: 0; bottom: 0; justify-content: flex-end; align-items: center; }
+.iap-shade { position: absolute; left: 0; right: 0; top: 0; bottom: 0; }
+.iap-sheet { width: 100%; max-height: 96%; flex-shrink: 1; padding: 8px 0; }
+.iap-pages { flex-shrink: 1; }
+.iap-pages .unity-scroll-view__content-container { padding: 0 24px 16px; }
+.iap-sheet Label { white-space: normal; margin: 4px 0; flex-shrink: 1; }
+.iap-row { flex-direction: row; align-items: center; padding: 8px 0; }
+.iap-row > * { margin-right: 12px; }
+.iap-sheet Button { white-space: normal; min-height: 36px; padding: 8px 12px; margin: 8px 0; border-radius: 20px; border-width: 2px; border-color: transparent; flex-shrink: 1; }
+.iap-sheet Button:focus { border-color: rgb(76, 143, 255); }
+.iap-sheet Button:hover { opacity: 0.85; }
+.iap-sheet Button:active { opacity: 0.7; }
+.iap-rule { height: 1px; margin: 12px 0; flex-shrink: 0; }
+.iap-card { padding: 12px 16px; border-radius: 20px; }
+.iap-icon { width: 34px; height: 34px; min-width: 34px; border-radius: 8px; align-items: center; justify-content: center; }
+.iap-test-strip { flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: center; padding: 0 12px; }
+.iap-test-strip > * { margin-right: 6px; }
+.iap-test-strip Button { font-size: 12px; }
+.iap-result { min-height: 260px; justify-content: center; align-items: center; padding: 24px 8px; }
+.iap-result Label { -unity-text-align: middle-center; }

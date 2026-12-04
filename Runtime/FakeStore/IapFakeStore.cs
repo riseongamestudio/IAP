@@ -65,7 +65,7 @@ namespace RiseOn.Iap {
                 return;
             }
 
-            IapFakeStoreSheet.Show(product.metadata, Type(product.definition), answer => {
+            IapFakeStoreSheet.Show(product.metadata, Type(product.definition), settings.fakeStoreSortingOrder, answer => {
                 var info = new Info(Guid.NewGuid().ToString());
                 switch (answer) {
                     case IapFakeStoreSheet.Answer.Buy:

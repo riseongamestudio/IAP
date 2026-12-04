@@ -1,0 +1,17 @@
+{
+    "name": "RiseOn.Iap.Tests",
+    "rootNamespace": "RiseOn.Iap.Tests",
+    "references": [
+        "RiseOn.Iap",
+        "Unity.Purchasing",
+        "UnityEngine.UI"
+    ],
+    "optionalUnityReferences": [
+        "TestAssemblies"
+    ],
+    "defineConstraints": [
+        "ODIN_INSPECTOR",
+        "UNITY_INCLUDE_TESTS"
+    ],
+    "autoReferenced": false
+}

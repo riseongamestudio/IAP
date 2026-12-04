@@ -6,6 +6,29 @@ Mọi thay đổi đáng kể của `com.riseon.iap` được ghi ở đây. Đ�
 
 ## [Unreleased]
 
+## [4.0.2] - 2026-12-05
+
+### Đổi
+
+- Tester dùng Fake Store qua UI Toolkit/UIDocument; pack không tạo hay sửa EventSystem.
+  Bảng giữ lựa chọn thẻ, kết quả mua/hủy/từ chối/hoãn, thời gian chờ và callback khi bắt
+  đầu đóng. Sheet thật của store, receipt, ownership và granter giữ nguyên.
+- Dev sửa **Fake Store Order** tại Project Settings > RiseOn > IAP > Stores;
+  mặc định `32000` đặt trên PanelSettings, theo dải giả lập native của dự án.
+- Tester đổi light/dark khi bảng đang mở: màu cập nhật theo Editor skin hoặc
+  Android uiMode/iOS appearance, giữ thẻ và trạng thái kết quả.
+- Dev dùng module UI Toolkit tích hợp của Unity; assembly IAP không tham chiếu trực tiếp
+  uGUI hay Input System. Unity IAP vẫn quản lý dependency của SDK.
+
+### Nâng cấp
+
+- Dev giữ nguyên catalog và lời gọi IapSdk/IIapGranter; không cần chuyển dữ liệu hay sửa API.
+  Nếu game có EventSystem uGUI, dev chọn input module/actions phù hợp với Active Input
+  Handling. Game tự gate raw gameplay input khi mở mua hàng. Tester dùng UITK khi viết
+  automation cho Fake Store thay vì tìm Canvas/Button uGUI.
+- Dev muốn đổi lớp hiển thị sửa Fake Store Order; asset cũ nhận mặc định `32000`.
+  Fake Store là simulation nên không có View Prefab; sheet store thật theo SDK/OS.
+
 ## [4.0.1] - 2026-12-04
 
 ### Sửa
