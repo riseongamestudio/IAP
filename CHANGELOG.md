@@ -6,6 +6,15 @@ Mọi thay đổi đáng kể của `com.riseon.iap` được ghi ở đây. Đ�
 
 ## [Unreleased]
 
+## [4.1.0] - 2026-12-05
+
+### Sửa
+
+- Dev import package vào project mới tải đúng theme Fake Store từ Resources; metadata thư mục giữ GUID và có newline cuối YAML.
+- Tester chuyển trang mua hàng/phương thức thanh toán/kết quả bằng fade unscaled; panel và host giữ nguyên, chặn Submit trong chuyển tiếp.
+- Dev đọc bảng yêu cầu UI Toolkit qua module com.unity.modules.uielements; API mua hàng và dữ liệu catalog giữ nguyên.
+
+
 ## [4.0.2] - 2026-12-05
 
 ### Đổi

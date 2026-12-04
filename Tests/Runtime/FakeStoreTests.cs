@@ -62,9 +62,9 @@ namespace RiseOn.Iap.Tests {
                 var document = Object.FindAnyObjectByType<IapFakeStoreSheet>().GetComponent<UIDocument>();
                 var root = document.rootVisualElement;
                 Submit(root.Q<Button>("Payment Method"));
-                yield return null;
+                yield return new WaitForSecondsRealtime(0.3f);
                 Submit(root.Q<Button>("Card" + i));
-                yield return null;
+                yield return new WaitForSecondsRealtime(0.3f);
                 Assert.That(root.Q<Button>("Payment Method").text, Does.Contain(i == 0 ? "always approves" : i == 1 ? "always declines" : i == 2 ? "approves after" : "declines after"));
                 Submit(root.Q<Button>("Buy"));
                 Assert.That(answer, Is.Null);
@@ -88,7 +88,7 @@ namespace RiseOn.Iap.Tests {
             IapFakeStoreSheet.Show(product, IapProductType.Consumable, 32000, value => { Assert.That(value, Is.EqualTo(IapFakeStoreSheet.Answer.Cancel)); duplicate++; });
             Assert.That(duplicate, Is.EqualTo(1));
             var first = Object.FindAnyObjectByType<IapFakeStoreSheet>().GetComponent<UIDocument>();
-            using (var cancel = NavigationCancelEvent.GetPooled()) first.rootVisualElement.SendEvent(cancel);
+            using (var cancel = NavigationCancelEvent.GetPooled()) { cancel.target = first.rootVisualElement; first.rootVisualElement.SendEvent(cancel); }
             Assert.That(count, Is.EqualTo(1));
             var secondCount = 0;
             IapFakeStoreSheet.Show(product, IapProductType.Consumable, 32000, _ => secondCount++);
@@ -159,6 +159,119 @@ namespace RiseOn.Iap.Tests {
             yield return null;
             var root = Object.FindAnyObjectByType<IapFakeStoreSheet>().GetComponent<UIDocument>().rootVisualElement;
             Assert.That(root.ClassListContains(current.Dark ? "iap-dark" : "iap-light"), Is.True);
+        }
+
+        [UnityTest]
+        public IEnumerator PaymentPagesFadeWithoutReplacingSharedElements() {
+            Time.timeScale = 0;
+            IapFakeStoreSheet.Show(product, IapProductType.Consumable, new IapFakeStoreSheet.Look(false, false), 32000, _ => { });
+            yield return new WaitForSecondsRealtime(0.35f);
+            var document = Object.FindAnyObjectByType<IapFakeStoreSheet>().GetComponent<UIDocument>();
+            var root = document.rootVisualElement;
+            var panel = document.panelSettings;
+            var sheet = root.Q("Sheet");
+            var shade = root.Q("Dim");
+            var pages = root.Q("Pages");
+            var purchase = root.Q("Purchase");
+            var methods = root.Q("Payment Methods");
+            var method = root.Q<Button>("Payment Method");
+            var buy = root.Q<Button>("Buy");
+
+            Submit(method);
+            Assert.That(purchase.style.display.value, Is.EqualTo(DisplayStyle.Flex));
+            Assert.That(methods.style.display.value, Is.EqualTo(DisplayStyle.None));
+            // Submits during a transition cannot purchase or change the destination.
+            Submit(buy);
+            Assert.That(root.Q("Result"), Is.Null);
+            yield return CheckFade(purchase, methods);
+            Submit(root.Q<Button>("Card3"));
+            yield return CheckFade(methods, purchase);
+            Assert.That(root.Q<Button>("Payment Method"), Is.SameAs(method));
+            Assert.That(method.text, Does.Contain("declines after"));
+            Assert.That(root.Q<Button>("Buy"), Is.SameAs(buy));
+            Assert.That(root.focusController.focusedElement, Is.SameAs(method));
+            Submit(method);
+            yield return CheckFade(purchase, methods);
+            Assert.That(root.Q<Button>("Card3").text, Does.StartWith("✓"));
+            Submit(methods.Q<Button>());
+            yield return CheckFade(methods, purchase);
+            Assert.That(root.Q("Sheet"), Is.SameAs(sheet));
+            Assert.That(root.Q("Dim"), Is.SameAs(shade));
+            Assert.That(root.Q("Pages"), Is.SameAs(pages));
+            Assert.That(document.panelSettings, Is.SameAs(panel));
+        }
+
+        [UnityTest]
+        public IEnumerator ResultsFadeWhilePausedAndKeepCallbackTiming() {
+            Time.timeScale = 0;
+            foreach (var apple in new[] { false, true }) {
+                var count = 0;
+                var started = 0f;
+                var elapsed = 0f;
+                IapFakeStoreSheet.Show(product, IapProductType.Consumable, new IapFakeStoreSheet.Look(apple, true), 32000, value => {
+                    Assert.That(value, Is.EqualTo(IapFakeStoreSheet.Answer.Buy));
+                    elapsed = Time.realtimeSinceStartup - started;
+                    count++;
+                });
+                yield return new WaitForSecondsRealtime(0.35f);
+                var document = Object.FindAnyObjectByType<IapFakeStoreSheet>().GetComponent<UIDocument>();
+                var root = document.rootVisualElement;
+                var purchase = root.Q("Purchase");
+                var strip = root.Q("Fake Store");
+                started = Time.realtimeSinceStartup;
+                Submit(root.Q<Button>("Buy"));
+                var result = root.Q("Result");
+                Assert.That(purchase.style.display.value, Is.EqualTo(DisplayStyle.Flex));
+                if (strip != null) Assert.That(strip.style.display.value, Is.EqualTo(DisplayStyle.Flex));
+                yield return CheckFade(purchase, result);
+                if (strip != null) Assert.That(strip.style.display.value, Is.EqualTo(DisplayStyle.None));
+                Assert.That(root.focusController.focusedElement, Is.SameAs(result));
+                Assert.That(count, Is.Zero);
+                yield return new WaitUntil(() => count > 0);
+                Assert.That(document != null, Is.True, "The callback begins closing before the panel is destroyed.");
+                Assert.That(elapsed, Is.InRange(1.3f, 1.6f));
+                yield return new WaitForSecondsRealtime(0.3f);
+                Assert.That(count, Is.EqualTo(1));
+                Assert.That(document == null, Is.True);
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator CancelDuringPageFadeAnswersOnceAndReleasesPanel() {
+            var count = 0;
+            IapFakeStoreSheet.Show(product, IapProductType.Consumable, new IapFakeStoreSheet.Look(false, false), 32000, value => {
+                Assert.That(value, Is.EqualTo(IapFakeStoreSheet.Answer.Cancel));
+                count++;
+            });
+            yield return new WaitForSecondsRealtime(0.35f);
+            var document = Object.FindAnyObjectByType<IapFakeStoreSheet>().GetComponent<UIDocument>();
+            var panel = document.panelSettings;
+            Submit(document.rootVisualElement.Q<Button>("Payment Method"));
+            Assert.That(document.rootVisualElement.focusController.focusedElement, Is.SameAs(document.rootVisualElement));
+            using (var cancel = NavigationCancelEvent.GetPooled()) { cancel.target = document.rootVisualElement; document.rootVisualElement.SendEvent(cancel); }
+            Assert.That(count, Is.EqualTo(1));
+            yield return new WaitForSecondsRealtime(0.3f);
+            Assert.That(document == null, Is.True);
+            Assert.That(panel == null, Is.True);
+            Assert.That(count, Is.EqualTo(1));
+        }
+
+        private static IEnumerator CheckFade(VisualElement outgoing, VisualElement incoming) {
+            var fadedOut = false;
+            var fadedIn = false;
+            var until = Time.realtimeSinceStartup + 0.4f;
+            while (Time.realtimeSinceStartup < until) {
+                if (outgoing.style.display.value is not DisplayStyle.None) {
+                    Assert.That(incoming.style.display.value, Is.EqualTo(DisplayStyle.None));
+                    if (outgoing.style.opacity.value > 0 && outgoing.style.opacity.value < 1) fadedOut = true;
+                } else if (incoming.style.opacity.value > 0 && incoming.style.opacity.value < 1) fadedIn = true;
+                yield return null;
+            }
+            Assert.That(fadedOut, Is.True, "The outgoing page must fade before hiding.");
+            Assert.That(fadedIn, Is.True, "The incoming page must fade after the outgoing page hides.");
+            Assert.That(outgoing.style.display.value, Is.EqualTo(DisplayStyle.None));
+            Assert.That(incoming.style.display.value, Is.EqualTo(DisplayStyle.Flex));
+            Assert.That(incoming.style.opacity.value, Is.EqualTo(1));
         }
 
         private static void Submit(Button button) {

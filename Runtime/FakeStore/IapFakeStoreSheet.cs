@@ -73,6 +73,7 @@ namespace RiseOn.Iap {
         private const float OpenTime = 0.28f;
         private const float CloseTime = 0.18f;
         private const float ResultTime = 1.4f;
+        private const float PageTime = 0.12f;
 
         private static readonly Palette playLight = new() {
             Surface = Hex(0xFFFFFF), Ink = Hex(0x1F1F1F), Muted = Hex(0x444746), Rule = Hex(0xC4C7C5), Accent = Hex(0x0B57D0), OnAccent = Color.white,
@@ -99,7 +100,7 @@ namespace RiseOn.Iap {
         private static IapFakeStoreSheet current;
 
         private PanelSettings panel;
-        private VisualElement root, shade, sheet, main, cards, strip;
+        private VisualElement root, shade, sheet, main, cards, strip, page, nextPage;
         private Action<Answer> answered;
         private ProductMetadata product;
         private IapProductType type;
@@ -107,7 +108,7 @@ namespace RiseOn.Iap {
         private Look look;
         private bool followTheme, wide, closing, choosingCards;
         private int card;
-        private float clock, nextThemePoll, resultLeft = -1;
+        private float clock, nextThemePoll, pageClock, resultLeft = -1;
         private Answer resultAnswer;
 
         public static void Show(ProductMetadata product, IapProductType type, int sortingOrder, Action<Answer> answered) {
@@ -142,6 +143,7 @@ namespace RiseOn.Iap {
                 document.panelSettings = context.panel;
                 context.root = document.rootVisualElement;
                 context.root.name = "iap-modal";
+                context.root.focusable = true;
                 context.root.AddToClassList("iap-modal");
                 context.root.RegisterCallback<NavigationCancelEvent>(e => { context.Cancel(); e.StopPropagation(); });
                 context.root.RegisterCallback<NavigationMoveEvent>(e => {
@@ -170,7 +172,7 @@ namespace RiseOn.Iap {
             var screen = ScreenSize ?? new Vector2(Screen.width, Screen.height);
             wide = screen.x > screen.y;
             root.Clear();
-            cards = strip = null;
+            cards = strip = nextPage = null;
             root.EnableInClassList("iap-dark", look.Dark);
             root.EnableInClassList("iap-light", !look.Dark);
             root.style.color = colors.Ink;
@@ -196,13 +198,15 @@ namespace RiseOn.Iap {
             sheet.Add(scroll);
             main = new VisualElement { name = "Purchase" };
             scroll.Add(main);
+            page = main;
             var scale = Mathf.Min(screen.x / 400, screen.y / 720);
             if (!look.Apple && ScreenSize == null && scale > 0) scroll.contentContainer.style.paddingBottom = 16 + Screen.safeArea.yMin / scale;
-            if (look.Apple) BuildApple();
-            else BuildPlay();
+            if (look.Apple) BuildApple(this);
+            else BuildPlay(this);
             if (!look.Apple) {
                 cards = new VisualElement { name = "Payment Methods" };
                 scroll.Add(cards);
+                cards.style.display = DisplayStyle.None;
                 var header = Row(cards);
                 ActionButton(header, "Back", () => Open(false));
                 Label(header, "Payment methods", 20);
@@ -211,93 +215,95 @@ namespace RiseOn.Iap {
                     var index = i;
                     ActionButton(cards, (card == i ? "✓  " : "") + testCards[i].Label, () => {
                         card = index;
-                        choosingCards = false;
-                        Build();
-                        sheet.Q<Button>("Payment Method")?.Focus();
+                        Open(false);
                     }, name: "Card" + i);
                 }
-                Open(choosingCards);
-            }
-            if (resultLeft >= 0) DrawResult();
-            Place(closing ? 1 - Mathf.Pow(Mathf.Clamp01(clock / CloseTime), 2) : 1 - Mathf.Pow(1 - Mathf.Clamp01(clock / OpenTime), 3));
-        }
-
-        private void BuildApple() {
-            strip = new VisualElement { name = "Fake Store" };
-            strip.AddToClassList("iap-test-strip");
-            Label(strip, "Fake Store:", 12, true);
-            ActionButton(strip, "Decline", () => Commit(Answer.Decline));
-            ActionButton(strip, "Ask to Buy: yes", () => Commit(Answer.ApproveLater));
-            ActionButton(strip, "Ask to Buy: no", () => Commit(Answer.DeclineLater));
-            sheet.Insert(0, strip);
-            var header = Row(main);
-            var title = Label(header, "Fake Store", 22);
-            title.style.flexGrow = 1;
-            ActionButton(header, "×", () => Cancel(), name: "Close");
-            var box = new VisualElement();
-            box.AddToClassList("iap-card");
-            box.style.backgroundColor = colors.Card;
-            main.Add(box);
-            Label(box, product.localizedTitle, 16);
-            Label(box, Application.productName, 14, true);
-            var subscription = type is IapProductType.Subscription;
-            Label(box, subscription ? "Subscription" : "In-App Purchase", 14, true);
-            Rule(box);
-            Label(box, product.localizedPriceString, 19);
-            Label(box, subscription ? "Cancel anytime in Settings > Apple Account at least a day before each renewal date. Plan automatically renews until canceled." : "One-time charge", 14, true);
-            Rule(box);
-            Label(box, "For testing purposes only. You will not be charged for confirming this purchase.", 14);
-            ActionButton(main, subscription ? "Subscribe" : "Buy", () => Commit(Answer.Buy), true, "Buy");
-        }
-
-        private void BuildPlay() {
-            var subscription = type is IapProductType.Subscription;
-            var buy = subscription ? "Subscribe" : "1-tap buy";
-            var header = Row(main);
-            var title = Label(header, "Google Play", 17, true);
-            title.style.flexGrow = 1;
-            if (wide) ActionButton(header, "×", () => Cancel(), name: "Close");
-            Rule(main);
-            var item = Row(main);
-            var icon = new VisualElement { name = "Icon" };
-            icon.AddToClassList("iap-icon");
-            item.Add(icon);
-            var texture = GameIcon();
-            if (texture != null) icon.style.backgroundImage = Background.FromTexture2D(texture);
-            else {
-                icon.style.backgroundColor = Hex(0x01875F);
-                var initial = Label(icon, Application.productName.Length > 0 ? Application.productName.Substring(0, 1).ToUpperInvariant() : "", 18);
-                initial.style.color = Color.white;
-            }
-            var names = new VisualElement();
-            names.style.flexGrow = 1;
-            names.style.flexShrink = 1;
-            item.Add(names);
-            Label(names, product.localizedTitle, 16);
-            Label(names, Application.productName, 14, true);
-            if (!subscription) {
-                var price = new VisualElement();
-                item.Add(price);
-                Label(price, product.localizedPriceString, 16);
-                Label(price, "+ tax", 12, true);
-            } else {
-                Label(main, "Starting today  " + product.localizedPriceString, 14);
-                Label(main, "Cancel anytime in Subscriptions on Google Play", 13, true);
-            }
-            Rule(main);
-            ActionButton(main, testCards[card].Label + "  ›", () => Open(true), name: "Payment Method");
-            Rule(main);
-            Label(main, subscription ? "This is a test subscription. You will not be charged." : "This is a test order, you will not be charged.", 14, true);
-            Label(main, $"By tapping \"{buy}\", you agree to the Google Play Terms of Service, Privacy Notice. More", 14, true);
-            ActionButton(main, buy, () => Commit(testCards[card].Answer), true, "Buy");
-
-            static Texture2D GameIcon() {
-#if UNITY_EDITOR
-                foreach (var icon in UnityEditor.PlayerSettings.GetIcons(UnityEditor.Build.NamedBuildTarget.Unknown, UnityEditor.IconKind.Application)) {
-                    if (icon != null) return icon;
+                if (choosingCards) {
+                    main.style.display = DisplayStyle.None;
+                    cards.style.display = DisplayStyle.Flex;
+                    page = cards;
                 }
+            }
+            if (resultLeft >= 0) DrawResult(false);
+            Place(closing ? 1 - Mathf.Pow(Mathf.Clamp01(clock / CloseTime), 2) : 1 - Mathf.Pow(1 - Mathf.Clamp01(clock / OpenTime), 3));
+
+            static void BuildApple(IapFakeStoreSheet context) {
+                context.strip = new VisualElement { name = "Fake Store" };
+                context.strip.AddToClassList("iap-test-strip");
+                context.Label(context.strip, "Fake Store:", 12, true);
+                context.ActionButton(context.strip, "Decline", () => context.Commit(Answer.Decline));
+                context.ActionButton(context.strip, "Ask to Buy: yes", () => context.Commit(Answer.ApproveLater));
+                context.ActionButton(context.strip, "Ask to Buy: no", () => context.Commit(Answer.DeclineLater));
+                context.sheet.Insert(0, context.strip);
+                var header = Row(context.main);
+                var title = context.Label(header, "Fake Store", 22);
+                title.style.flexGrow = 1;
+                context.ActionButton(header, "×", () => context.Cancel(), name: "Close");
+                var box = new VisualElement();
+                box.AddToClassList("iap-card");
+                box.style.backgroundColor = context.colors.Card;
+                context.main.Add(box);
+                context.Label(box, context.product.localizedTitle, 16);
+                context.Label(box, Application.productName, 14, true);
+                var subscription = context.type is IapProductType.Subscription;
+                context.Label(box, subscription ? "Subscription" : "In-App Purchase", 14, true);
+                context.Rule(box);
+                context.Label(box, context.product.localizedPriceString, 19);
+                context.Label(box, subscription ? "Cancel anytime in Settings > Apple Account at least a day before each renewal date. Plan automatically renews until canceled." : "One-time charge", 14, true);
+                context.Rule(box);
+                context.Label(box, "For testing purposes only. You will not be charged for confirming this purchase.", 14);
+                context.ActionButton(context.main, subscription ? "Subscribe" : "Buy", () => context.Commit(Answer.Buy), true, "Buy");
+            }
+
+            static void BuildPlay(IapFakeStoreSheet context) {
+                var subscription = context.type is IapProductType.Subscription;
+                var buy = subscription ? "Subscribe" : "1-tap buy";
+                var header = Row(context.main);
+                var title = context.Label(header, "Google Play", 17, true);
+                title.style.flexGrow = 1;
+                if (context.wide) context.ActionButton(header, "×", () => context.Cancel(), name: "Close");
+                context.Rule(context.main);
+                var item = Row(context.main);
+                var icon = new VisualElement { name = "Icon" };
+                icon.AddToClassList("iap-icon");
+                item.Add(icon);
+                var texture = GameIcon();
+                if (texture != null) icon.style.backgroundImage = Background.FromTexture2D(texture);
+                else {
+                    icon.style.backgroundColor = Hex(0x01875F);
+                    var initial = context.Label(icon, Application.productName.Length > 0 ? Application.productName.Substring(0, 1).ToUpperInvariant() : "", 18);
+                    initial.style.color = Color.white;
+                }
+                var names = new VisualElement();
+                names.style.flexGrow = 1;
+                names.style.flexShrink = 1;
+                item.Add(names);
+                context.Label(names, context.product.localizedTitle, 16);
+                context.Label(names, Application.productName, 14, true);
+                if (!subscription) {
+                    var price = new VisualElement();
+                    item.Add(price);
+                    context.Label(price, context.product.localizedPriceString, 16);
+                    context.Label(price, "+ tax", 12, true);
+                } else {
+                    context.Label(context.main, "Starting today  " + context.product.localizedPriceString, 14);
+                    context.Label(context.main, "Cancel anytime in Subscriptions on Google Play", 13, true);
+                }
+                context.Rule(context.main);
+                context.ActionButton(context.main, testCards[context.card].Label + "  ›", () => context.Open(true), name: "Payment Method");
+                context.Rule(context.main);
+                context.Label(context.main, subscription ? "This is a test subscription. You will not be charged." : "This is a test order, you will not be charged.", 14, true);
+                context.Label(context.main, $"By tapping \"{buy}\", you agree to the Google Play Terms of Service, Privacy Notice. More", 14, true);
+                context.ActionButton(context.main, buy, () => context.Commit(testCards[context.card].Answer), true, "Buy");
+
+                static Texture2D GameIcon() {
+#if UNITY_EDITOR
+                    foreach (var icon in UnityEditor.PlayerSettings.GetIcons(UnityEditor.Build.NamedBuildTarget.Unknown, UnityEditor.IconKind.Application)) {
+                        if (icon != null) return icon;
+                    }
 #endif
-                return null;
+                    return null;
+                }
             }
         }
 
@@ -308,10 +314,7 @@ namespace RiseOn.Iap {
             DrawResult();
         }
 
-        private void DrawResult() {
-            main.style.display = DisplayStyle.None;
-            if (cards != null) cards.style.display = DisplayStyle.None;
-            if (strip != null) strip.style.display = DisplayStyle.None;
+        private void DrawResult(bool animate = true) {
             var result = new VisualElement { name = "Result", focusable = true };
             result.AddToClassList("iap-result");
             sheet.Q<ScrollView>().Add(result);
@@ -327,14 +330,30 @@ namespace RiseOn.Iap {
             mark.style.color = tint;
             Label(result, title, 17);
             if (line.Length > 0) Label(result, line, 13, true);
-            result.Focus();
+            if (animate) ChangePage(result);
+            else {
+                page.style.display = DisplayStyle.None;
+                if (strip != null) strip.style.display = DisplayStyle.None;
+                page = result;
+                result.Focus();
+            }
         }
 
         private void Open(bool methods) {
             choosingCards = methods;
-            main.style.display = methods ? DisplayStyle.None : DisplayStyle.Flex;
-            cards.style.display = methods ? DisplayStyle.Flex : DisplayStyle.None;
-            (methods ? cards : main).Q<Button>()?.Focus();
+            if (methods) {
+                for (var i = 0; i < testCards.Length; i++) cards.Q<Button>("Card" + i).text = (card == i ? "✓  " : "") + testCards[i].Label;
+            } else main.Q<Button>("Payment Method").text = testCards[card].Label + "  ›";
+            ChangePage(methods ? cards : main);
+        }
+
+        private void ChangePage(VisualElement target) {
+            if (nextPage != null || page == target) return;
+            target.style.display = DisplayStyle.None;
+            target.style.opacity = 0;
+            nextPage = target;
+            pageClock = 0;
+            root.Focus();
         }
 
         private void Cancel() {
@@ -342,7 +361,7 @@ namespace RiseOn.Iap {
         }
 
         private void MoveFocus(bool backward) {
-            if (closing || resultLeft >= 0) return;
+            if (closing || resultLeft >= 0 || nextPage != null) return;
             var controls = sheet.Query<Button>().Where(button => button.enabledInHierarchy && button.resolvedStyle.display != DisplayStyle.None && button.worldBound.height > 0 && button.visible).ToList();
             controls.RemoveAll(button => Hidden(button));
 
@@ -361,7 +380,8 @@ namespace RiseOn.Iap {
 
         private void Update() {
             clock += Time.unscaledDeltaTime;
-            if (followTheme && Time.unscaledTime >= nextThemePoll) {
+            if (!closing && nextPage != null) UpdatePage(this);
+            if (followTheme && nextPage == null && Time.unscaledTime >= nextThemePoll) {
                 nextThemePoll = Time.unscaledTime + 0.25f;
                 var next = Look.Current;
                 if (next.Dark != look.Dark || next.Apple != look.Apple) {
@@ -380,6 +400,29 @@ namespace RiseOn.Iap {
             var fall = Mathf.Clamp01(clock / CloseTime);
             Place(1 - fall * fall);
             if (fall >= 1) Destroy(gameObject);
+
+            static void UpdatePage(IapFakeStoreSheet context) {
+                var previous = context.pageClock;
+                context.pageClock += Time.unscaledDeltaTime;
+                if (context.pageClock < PageTime) {
+                    context.page.style.opacity = 1 - context.pageClock / PageTime;
+                    if (context.resultLeft >= 0 && context.strip != null) context.strip.style.opacity = context.page.style.opacity;
+                    return;
+                }
+                if (previous < PageTime) {
+                    // Keep the outgoing content until it is fully transparent.
+                    context.page.style.opacity = 0;
+                    context.page.style.display = DisplayStyle.None;
+                    if (context.resultLeft >= 0 && context.strip != null) context.strip.style.display = DisplayStyle.None;
+                    context.page = context.nextPage;
+                    context.page.style.display = DisplayStyle.Flex;
+                }
+                context.page.style.opacity = Mathf.Clamp01((context.pageClock - PageTime) / PageTime);
+                if (context.pageClock < PageTime * 2) return;
+                context.nextPage = null;
+                if (context.page.name is "Result") context.page.Focus();
+                else (context.page.Q<Button>("Payment Method") ?? context.page.Q<Button>())?.Focus();
+            }
         }
 
         private void Place(float shown) {
@@ -422,7 +465,7 @@ namespace RiseOn.Iap {
         }
 
         private Button ActionButton(VisualElement parent, string text, Action clicked, bool primary = false, string name = null) {
-            var button = new Button(() => { if (!closing && resultLeft < 0) clicked(); }) { text = text, name = name };
+            var button = new Button(() => { if (!closing && resultLeft < 0 && nextPage == null) clicked(); }) { text = text, name = name };
             button.style.backgroundColor = primary ? colors.Accent : colors.Chip;
             button.style.color = primary ? colors.OnAccent : colors.ChipInk;
             parent.Add(button);

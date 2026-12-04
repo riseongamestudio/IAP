@@ -22,7 +22,7 @@ quyền sở hữu món không tiêu hao và gói đăng ký từ cửa hàng qu
 | Unity 6000.3 | | Bản đang dùng để phát triển |
 | [Odin Inspector](https://odininspector.com) | Cài tay từ Asset Store | Các mục của trang cài đặt |
 | `com.unity.purchasing` 5.4.3 | Tự cài theo `package.json` | Unity IAP 5 |
-| `com.unity.ugui` 2.0.0 | Tự cài theo `package.json` | Sheet của fake store |
+| `com.unity.modules.uielements` 1.0.0 | Module đi kèm Unity, khai trong `package.json` | Sheet Fake Store bằng UI Toolkit/UIDocument |
 | `com.riseon.utils` 4.0.2 | Tự cài theo `package.json` | Các mục của trang cài đặt |
 | `com.cysharp.unitask` 2.5.11 | Tự cài theo `package.json`, từ OpenUPM | Các hàm `async` |
 
@@ -51,7 +51,7 @@ OpenUPM với scope `com.cysharp`, vào `Packages/manifest.json`, rồi thêm pa
     }
   ],
   "dependencies": {
-    "com.riseon.iap": "4.0.2"
+    "com.riseon.iap": "4.1.0"
   }
 }
 ```
