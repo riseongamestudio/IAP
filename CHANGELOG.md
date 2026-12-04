@@ -6,6 +6,12 @@ Mọi thay đổi đáng kể của `com.riseon.iap` được ghi ở đây. Đ�
 
 ## [Unreleased]
 
+## [4.1.1] - 2026-12-05
+
+### Đổi
+
+- Dev cài Utils Core 4.1.0 từ registry RiseOn; API mua hàng và dữ liệu catalog giữ nguyên.
+
 ## [4.1.0] - 2026-12-05
 
 ### Sửa
