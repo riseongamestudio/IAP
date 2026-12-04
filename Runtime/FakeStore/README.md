@@ -7,7 +7,10 @@ build bật Fake Store. Sản phẩm mang Title, Description, Price của trang 
 `IapSdk.Product(...)` và shop của game hiện đúng chữ và giá như sẽ thấy trên cửa hàng (giá
 kiểu `$0.99`, tiền tệ USD).
 
-Mỗi lần mua, bảng thanh toán của fake store trượt lên từ đáy màn hình, trên mọi canvas,
+Dev đặt UI game trong dải sorting order 0–9999; bảng thanh toán của fake store dùng
+sorting order 32000 trong dải giả lập native/OS 30000–32767.
+
+Mỗi lần mua, bảng thanh toán của fake store trượt lên từ đáy màn hình,
 vẽ như bảng thanh toán test của cửa hàng mà build mua, bảng mà tester gặp khi mua bằng
 tài khoản test: kiểu App Store trên iOS và trong Editor khi build đang chọn là iOS, kiểu
 Google Play ở mọi chỗ khác. Bảng theo chế độ tối của máy trên Android và iOS, luôn sáng

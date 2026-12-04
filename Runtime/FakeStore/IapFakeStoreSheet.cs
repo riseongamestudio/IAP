@@ -87,6 +87,8 @@ namespace RiseOn.Iap {
 
         private static readonly Vector2 layout = new(400, 720);
 
+        private const int SortingOrder = 32000;
+
         private const float OpenTime   = 0.28f;
         private const float CloseTime  = 0.18f;
         private const float ResultTime = 1.4f;
@@ -172,7 +174,7 @@ namespace RiseOn.Iap {
 
             var canvas = root.AddComponent<Canvas>();
             canvas.renderMode   = RenderMode.ScreenSpaceOverlay;
-            canvas.sortingOrder = short.MaxValue;
+            canvas.sortingOrder = SortingOrder;
 
             // Its scale is set as the sheet is laid out.
             root.AddComponent<CanvasScaler>().uiScaleMode = CanvasScaler.ScaleMode.ConstantPixelSize;

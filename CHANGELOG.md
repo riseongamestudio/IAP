@@ -6,6 +6,18 @@ Mọi thay đổi đáng kể của `com.riseon.iap` được ghi ở đây. Đ�
 
 ## [Unreleased]
 
+## [4.0.1] - 2026-12-04
+
+### Sửa
+
+- Tester dùng fake store nhận bảng thanh toán ở sorting order 32000 trong dải giả lập
+  native/OS. Dev đặt UI game trong dải 0–9999 để bảng thanh toán hiển thị phía trên.
+
+### Đổi
+
+- Dev nâng dependency Utils Core tối thiểu lên 4.0.2; project thử dùng source local
+  trỏ `file:` tới Utils Core local. API IAP và dữ liệu catalog giữ nguyên.
+
 ## [4.0.0] - 2026-12-03
 
 ### Sửa
