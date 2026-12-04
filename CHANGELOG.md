@@ -6,6 +6,10 @@ Mọi thay đổi đáng kể của `com.riseon.iap` được ghi ở đây. Đ�
 
 ## [Unreleased]
 
+### Đổi
+
+- Người bảo trì đọc điều hướng focus Fake Store ngay trong overload `Show` sở hữu các callback; bộ lọc dùng `is not` với enum. Tester giữ thứ tự focus, phím Tab/navigation và các guard khi chuyển trang hoặc hiển thị kết quả.
+
 ## [4.1.1] - 2026-12-05
 
 ### Đổi

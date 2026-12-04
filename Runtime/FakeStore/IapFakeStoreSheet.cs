@@ -148,13 +148,13 @@ namespace RiseOn.Iap {
                 context.root.RegisterCallback<NavigationCancelEvent>(e => { context.Cancel(); e.StopPropagation(); });
                 context.root.RegisterCallback<NavigationMoveEvent>(e => {
                     if (e.direction is NavigationMoveEvent.Direction.None) return;
-                    context.MoveFocus(e.direction is NavigationMoveEvent.Direction.Up or NavigationMoveEvent.Direction.Left or NavigationMoveEvent.Direction.Previous);
+                    MoveFocus(context, e.direction is NavigationMoveEvent.Direction.Up or NavigationMoveEvent.Direction.Left or NavigationMoveEvent.Direction.Previous);
                     context.root.focusController.IgnoreEvent(e);
                     e.StopPropagation();
                 });
                 context.root.RegisterCallback<KeyDownEvent>(e => {
                     if (e.keyCode is KeyCode.Tab) {
-                        context.MoveFocus(e.shiftKey);
+                        MoveFocus(context, e.shiftKey);
                         e.StopPropagation();
                     }
                 }, TrickleDown.TrickleDown);
@@ -164,6 +164,24 @@ namespace RiseOn.Iap {
                 if (current == context) current = null;
                 Destroy(host);
                 throw;
+            }
+
+            static void MoveFocus(IapFakeStoreSheet context, bool backward) {
+                if (context.closing || context.resultLeft >= 0 || context.nextPage != null) return;
+                var controls = context.sheet.Query<Button>().Where(button => button.enabledInHierarchy && button.resolvedStyle.display is not DisplayStyle.None && button.worldBound.height > 0 && button.visible).ToList();
+                controls.RemoveAll(button => Hidden(button));
+
+                if (controls.Count is 0) return;
+                var focused = context.root.focusController.focusedElement as VisualElement;
+                var index = controls.FindIndex(button => button == focused);
+                controls[index < 0 ? (backward ? controls.Count - 1 : 0) : (index + (backward ? controls.Count - 1 : 1)) % controls.Count].Focus();
+
+                static bool Hidden(VisualElement element) {
+                    for (; element != null; element = element.parent) {
+                        if (element.resolvedStyle.display is DisplayStyle.None) return true;
+                    }
+                    return false;
+                }
             }
         }
 
@@ -358,24 +376,6 @@ namespace RiseOn.Iap {
 
         private void Cancel() {
             if (!closing && resultLeft < 0) Close(Answer.Cancel);
-        }
-
-        private void MoveFocus(bool backward) {
-            if (closing || resultLeft >= 0 || nextPage != null) return;
-            var controls = sheet.Query<Button>().Where(button => button.enabledInHierarchy && button.resolvedStyle.display != DisplayStyle.None && button.worldBound.height > 0 && button.visible).ToList();
-            controls.RemoveAll(button => Hidden(button));
-
-            if (controls.Count is 0) return;
-            var focused = root.focusController.focusedElement as VisualElement;
-            var index = controls.FindIndex(button => button == focused);
-            controls[index < 0 ? (backward ? controls.Count - 1 : 0) : (index + (backward ? controls.Count - 1 : 1)) % controls.Count].Focus();
-
-            static bool Hidden(VisualElement element) {
-                for (; element != null; element = element.parent) {
-                    if (element.resolvedStyle.display is DisplayStyle.None) return true;
-                }
-                return false;
-            }
         }
 
         private void Update() {

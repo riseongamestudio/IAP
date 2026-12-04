@@ -256,6 +256,116 @@ namespace RiseOn.Iap.Tests {
             Assert.That(count, Is.EqualTo(1));
         }
 
+        [UnityTest]
+        public IEnumerator NavigationAndTabWrapAndSkipUnavailableControls() {
+            IapFakeStoreSheet.ScreenSize = new Vector2(400, 720);
+            IapFakeStoreSheet.Show(product, IapProductType.Consumable, new IapFakeStoreSheet.Look(false, false), 32000, _ => { });
+            yield return new WaitForSecondsRealtime(0.35f);
+            var root = Object.FindAnyObjectByType<IapFakeStoreSheet>().GetComponent<UIDocument>().rootVisualElement;
+            var method = root.Q<Button>("Payment Method");
+            var buy = root.Q<Button>("Buy");
+            var propagated = 0;
+            root.parent.RegisterCallback<NavigationMoveEvent>(_ => propagated++);
+            root.parent.RegisterCallback<KeyDownEvent>(_ => propagated++);
+            root.Focus();
+            Move(root, Vector2.down);
+            Assert.That(root.focusController.focusedElement, Is.SameAs(method));
+            Move(root, Vector2.down);
+            Assert.That(root.focusController.focusedElement, Is.SameAs(buy));
+            Move(root, Vector2.down);
+            Assert.That(root.focusController.focusedElement, Is.SameAs(method));
+            Move(root, Vector2.up);
+            Assert.That(root.focusController.focusedElement, Is.SameAs(buy));
+            Tab(root, true);
+            Assert.That(root.focusController.focusedElement, Is.SameAs(method));
+            Tab(root, false);
+            Assert.That(root.focusController.focusedElement, Is.SameAs(buy));
+            Assert.That(propagated, Is.Zero);
+
+            buy.SetEnabled(false);
+            method.Focus();
+            Move(root, Vector2.down);
+            Assert.That(root.focusController.focusedElement, Is.SameAs(method));
+            buy.SetEnabled(true);
+            buy.style.visibility = Visibility.Hidden;
+            yield return null;
+            Tab(root, false);
+            Assert.That(root.focusController.focusedElement, Is.SameAs(method));
+            buy.style.visibility = Visibility.Visible;
+            buy.style.display = DisplayStyle.None;
+            yield return null;
+            Move(root, Vector2.down);
+            Assert.That(root.focusController.focusedElement, Is.SameAs(method));
+            buy.style.display = DisplayStyle.Flex;
+
+            Submit(method);
+            yield return new WaitForSecondsRealtime(0.35f);
+            var first = root.Q("Payment Methods").Q<Button>();
+            var last = root.Q<Button>("Card3");
+            first.Focus();
+            Tab(root, true);
+            Assert.That(root.focusController.focusedElement, Is.SameAs(last));
+            Move(root, Vector2.down);
+            Assert.That(root.focusController.focusedElement, Is.SameAs(first));
+            root.Q("Payment Methods").style.display = DisplayStyle.None;
+            yield return null;
+            root.Focus();
+            Move(root, Vector2.down);
+            Tab(root, false);
+            Assert.That(root.focusController.focusedElement, Is.SameAs(root));
+        }
+
+        [UnityTest]
+        public IEnumerator NavigationKeepsTransitionResultAndClosingFocusAndAnswersOnce() {
+            var count = 0;
+            IapFakeStoreSheet.ScreenSize = new Vector2(400, 720);
+            IapFakeStoreSheet.Show(product, IapProductType.Consumable, new IapFakeStoreSheet.Look(false, false), 32000, value => {
+                Assert.That(value, Is.EqualTo(IapFakeStoreSheet.Answer.Buy));
+                count++;
+            });
+            yield return new WaitForSecondsRealtime(0.35f);
+            var document = Object.FindAnyObjectByType<IapFakeStoreSheet>().GetComponent<UIDocument>();
+            var root = document.rootVisualElement;
+            Submit(root.Q<Button>("Payment Method"));
+            Move(root, Vector2.down);
+            Tab(root, true);
+            Assert.That(root.focusController.focusedElement, Is.SameAs(root));
+            yield return new WaitForSecondsRealtime(0.35f);
+            Submit(root.Q<Button>("Card0"));
+            yield return new WaitForSecondsRealtime(0.35f);
+            Submit(root.Q<Button>("Buy"));
+            yield return new WaitForSecondsRealtime(0.35f);
+            var result = root.Q("Result");
+            Move(root, Vector2.up);
+            Tab(root, false);
+            Assert.That(root.focusController.focusedElement, Is.SameAs(result));
+            Assert.That(count, Is.Zero);
+            yield return new WaitUntil(() => count > 0);
+            Assert.That(root.Q("Sheet").enabledInHierarchy, Is.False);
+            var closingFocus = root.focusController.focusedElement;
+            Move(root, Vector2.down);
+            Tab(root, true);
+            Assert.That(root.focusController.focusedElement, Is.SameAs(closingFocus));
+            yield return new WaitForSecondsRealtime(0.3f);
+            Assert.That(count, Is.EqualTo(1));
+            Assert.That(document == null, Is.True);
+        }
+
+        private static void Move(VisualElement root, Vector2 direction) {
+            using var move = NavigationMoveEvent.GetPooled(direction);
+            move.target = root.focusController.focusedElement as VisualElement ?? root;
+            root.SendEvent(move);
+        }
+
+        private static void Tab(VisualElement root, bool backward) {
+            using var tab = KeyDownEvent.GetPooled(new Event {
+                type = EventType.KeyDown, keyCode = KeyCode.Tab,
+                modifiers = backward ? EventModifiers.Shift : EventModifiers.None
+            });
+            tab.target = root.focusController.focusedElement as VisualElement ?? root;
+            root.SendEvent(tab);
+        }
+
         private static IEnumerator CheckFade(VisualElement outgoing, VisualElement incoming) {
             var fadedOut = false;
             var fadedIn = false;
