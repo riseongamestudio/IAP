@@ -7,6 +7,6 @@ permissions:
   contents: read
 jobs:
   lint:
-    uses: riseongamestudio/upm/.github/workflows/pack-lint.yml@cb1f1f5db339fb9bec87d579bb788dfa543cac18
+    uses: riseongamestudio/upm/.github/workflows/pack-lint.yml@5e7c598d48cff31668b428cb31b0810437ff2ecf
     with:
-      tooling-sha: cb1f1f5db339fb9bec87d579bb788dfa543cac18
+      tooling-sha: 5e7c598d48cff31668b428cb31b0810437ff2ecf
