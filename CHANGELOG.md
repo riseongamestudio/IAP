@@ -6,7 +6,7 @@ Mọi thay đổi đáng kể của `com.riseon.iap` được ghi ở đây. Đ�
 
 ## [Unreleased]
 
-### Version đề xuất: 5.0.0 (major)
+## [5.0.0] - 2026-12-06
 
 - Dev tắt domain reload vẫn giữ phiên IAP mới độc lập khi Connect của phiên cũ trả callback sau reset; attempt cũ trả Canceled và không sửa listener/readiness của phiên mới.
 - Dev nhận Boot Failed giữ Message của SDK khi Connect hoàn tất sau callback thất bại terminal; Retry thực sự kết nối lại, lỗi retryable vẫn theo backoff của Unity IAP.
@@ -19,7 +19,7 @@ Mọi thay đổi đáng kể của `com.riseon.iap` được ghi ở đây. Đ�
 - Dev bấm Apply product names chỉ ghi tên/catalog; Preview xem usages và Refactor sửa source riêng. Revert product edits chỉ khôi phục authoring chưa Apply; rời trang có hộp Apply/Discard nói đúng phạm vi. Dev chuyển additionalfile cũ vào `Assets/RiseOn/IAP/Generated/` trước khi Apply để không có hai catalog; tool không tự chuyển.
 - Dev Revert nhiều lần nhận snapshot product/granter độc lập; sửa granter sau Revert không làm đổi baseline và Revert không thay store settings.
 - Tester kiểm selected/close/success/decline/pending bằng icon vector cân tâm trên cả hai store và light/dark; caption tách riêng, semantics/focus/animation giữ nguyên.
-- Dev cài `com.riseon.utils` tối thiểu 5.1.1, `com.riseon.bootstrapper` tối thiểu 3.0.0; dev dùng file local trong sandbox khi dependency cùng đợt chưa served.
+- Dev cài `com.riseon.utils` tối thiểu 5.1.1, `com.riseon.bootstrapper` tối thiểu 3.0.0.
 
 
 ## [4.1.2] - 2026-12-05

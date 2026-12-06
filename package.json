@@ -1,10 +1,10 @@
 {
   "name": "com.riseon.iap",
-  "version": "4.1.2",
+  "version": "5.0.0",
   "displayName": "RiseOn IAP",
   "description": "Unity IAP connected through IapSdk.Boot, with background catalog loading, receipt validation and consumable grants",
   "unity": "6000.3",
-  "documentationUrl": "https://github.com/riseongamestudio/IAP/blob/v4.1.2/README.md",
+  "documentationUrl": "https://github.com/riseongamestudio/IAP/blob/v5.0.0/README.md",
   "author": {
     "name": "RiseOn"
   },
