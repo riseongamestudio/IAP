@@ -19,8 +19,6 @@ namespace RiseOn.Iap.Editor {
     internal static class IapSettingsProvider {
         internal const string PagePath = "Project/RiseOn/IAP";
 
-        // Google Play Console's rule; the App Store also takes upper case and hyphens, so Google's is the one to keep.
-        private static readonly Regex productIdPattern   = new("^[a-z0-9][a-z0-9_.]{0,39}$");
         private static readonly Regex applePrefixPattern = new("^[A-Za-z0-9_.-]*$");
         private const int AppleIdLimit = 100;
 
@@ -52,7 +50,9 @@ namespace RiseOn.Iap.Editor {
                     using var page = SettingsPage.Begin();
                     IapProductsFile.held = true;
                     drawn = true;
-                    Draw(LoadOrCreate());
+                    var settings = Find();
+                    if (settings) Draw(settings);
+                    else if (HelpBoxUtils.Draw("Create IAP settings to edit the catalog. Boot uses an empty catalog until then.", MessageType.Info, new GUIContent("Create IAP settings"))) LoadOrCreate();
                 }
               , deactivateHandler = () => {
                     // Leaving or closing the window asks once, for every edit made here: one write and one recompile, or none.
@@ -66,12 +66,19 @@ namespace RiseOn.Iap.Editor {
             };
 
             static void AskOnLeave(IapSettings settings) {
-                var message = $"The products changed since {nameof(IapProductId)} was last written. Apply writes only the catalog; it does not refactor scripts. Use Preview Refactor on the page before applying renamed products if scripts need updating.";
+                var message = $"The products changed since {nameof(IapProductId)} was last written. Apply writes product names only; it does not refactor scripts. Discard restores unapplied product entries from this machine's last applied snapshot, without changing scripts or store settings. Use Preview product usages before applying renamed products if scripts need updating.";
                 var revert  = IapProductsFile.RevertProblem();
+                if (!IapProductsFile.CanApply(settings)) {
+                    var detail = "Product names have validation errors. Apply is unavailable; fix the issues on the page. Discard restores unapplied product entries without changing scripts or store/service settings.";
+                    if (revert == null) {
+                        if (EditorUtility.DisplayDialog("Invalid product edits", detail, "Discard product edits", "Keep product edits")) IapProductsFile.Revert(settings);
+                    } else EditorUtility.DisplayDialog("Invalid product edits", detail + " No matching applied snapshot is available on this machine.", "Keep product edits");
+                    return;
+                }
                 if (revert == null) {
-                    if (EditorUtility.DisplayDialog("IAP", message, "Apply", "Discard")) IapProductsFile.Sync(settings);
+                    if (EditorUtility.DisplayDialog("Unapplied product edits", message, "Apply product names", "Discard product edits")) IapProductsFile.Sync(settings);
                     else IapProductsFile.Revert(settings);
-                } else if (EditorUtility.DisplayDialog("IAP", $"{message} They cannot be discarded: {revert.Substring(revert.IndexOf('\n') + 1)}", "Apply", "Later")) {
+                } else if (EditorUtility.DisplayDialog("Unapplied product edits", $"{message} They cannot be discarded: {revert.Substring(revert.IndexOf('\n') + 1)}", "Apply product names", "Keep product edits")) {
                     IapProductsFile.Sync(settings);
                 }
             }
@@ -85,19 +92,19 @@ namespace RiseOn.Iap.Editor {
             tree.Draw(settings);
 
             static void DrawApply(IapSettings settings) {
-                if (IapProductsFile.IsCurrent(settings)) {
+                if (!IapProductsFile.IsPending(settings)) {
                     IapProductsFile.Remember(settings);
                     return;
                 }
 
-                if (!IapProductsFile.IsPending(settings)) return;
+                var canApply = IapProductsFile.CanApply(settings);
 
                 var renames = IapProductsFile.Renames(settings);
                 var renamed = renames.Count == 0 ? "" : $" Renamed members: {string.Join(", ", renames.Select(rename => $"{nameof(IapProductId)}.{rename.From} to {rename.To}"))}. Apply writes only the catalog. Preview Refactor lists script changes before a separate action writes them.";
                 var revert  = IapProductsFile.RevertProblem();
-                var picked  = HelpBoxUtils.Draw($"{IapProductsFile.Path} does not list the products yet, so {nameof(IapProductId)} is out of date and builds stop. Apply writes it; Revert takes the products back to the last time they matched it.{renamed}", MessageType.Warning,
+                var picked  = HelpBoxUtils.Draw($"{IapProductsFile.Path} does not list the products yet, so {nameof(IapProductId)} is out of date and builds stop. Fix validation errors before Apply. Apply writes it; Revert takes the products back to the last time they matched it.{renamed}", MessageType.Warning,
                     // Revert then Apply, as Unity's import settings order them.
-                    (new GUIContent("Revert", revert ?? "Takes the products back to the last time they matched the products file"), revert == null), (new GUIContent("Apply", $"Writes the products file; Unity recompiles {nameof(IapProductId)}"), true));
+                    (new GUIContent("Revert product edits", revert ?? "Takes the products back to the last time they matched the products file"), revert == null), (new GUIContent("Apply product names", $"Writes the products file; Unity recompiles {nameof(IapProductId)}"), canApply));
                 if (picked == 1) {
                     IapProductsFile.Sync(settings);
                     refactorPlan = null;
@@ -109,10 +116,10 @@ namespace RiseOn.Iap.Editor {
                     GUIUtility.ExitGUI();
                 }
 
-                if (renames.Count == 0) return;
+                if (!canApply || renames.Count == 0) return;
                 var revision = IapProductsFile.Revision(settings);
                 if (refactorRevision != revision) refactorPlan = null;
-                if (GUILayout.Button(new GUIContent("Preview Refactor", "Finds references to the old enum members by symbol; writes no scripts"))) {
+                if (GUILayout.Button(new GUIContent("Preview product usages", "Finds references to the old enum members by symbol; writes no scripts"))) {
                     refactorPlan = null;
                     refactorPlan = CodeRename.Preview(typeof(IapProductId), renames);
                     refactorRevision = revision;
@@ -120,7 +127,7 @@ namespace RiseOn.Iap.Editor {
                 if (refactorPlan == null) return;
                 var files = refactorPlan.Paths.Count == 0 ? "No script references need changes." : string.Join("\n", refactorPlan.Paths);
                 EditorGUILayout.HelpBox($"Refactor may write only these scripts before Apply regenerates the enum:\n{files}", MessageType.Info);
-                if (GUILayout.Button(new GUIContent("Refactor and Apply", "Writes the reviewed scripts and then the catalog; stale previews stop without modifying scripts"))) {
+                if (GUILayout.Button(new GUIContent("Refactor usages + names", "Writes the reviewed scripts and then the catalog; stale previews stop without modifying scripts"))) {
                     IapProductsFile.Refactor(settings, refactorPlan, refactorRevision);
                     refactorPlan = null;
                     GUIUtility.ExitGUI();
@@ -132,25 +139,13 @@ namespace RiseOn.Iap.Editor {
         /// <param name="page">For the settings page, which also tells what only the Editor meets.</param>
         internal static IEnumerable<SettingsIssue> Issues(IapSettings settings, bool page = false) {
             if (SettingsAssetUtils.OutsideResources<IapSettings>(IapSettings.ResourceName) is { } path) {
-                yield return new SettingsIssue(BuildTarget.NoTarget, true, $"{path} is outside a Resources folder, so the game cannot load it and sells nothing.", "Move it", () => SettingsAssetUtils.MoveToResources<IapSettings>(IapSettings.ResourceName));
-            }
-
-            var ids = settings.Products.Select(entry => entry.Id).ToList();
-            foreach (var id in ids.Distinct()) {
-                // The first product with the id, for Edit.
-                var field = $"{nameof(IapSettings.products)}.Array.data[{ids.IndexOf(id)}].{nameof(IapSettings.Entry.id)}";
-                if (id.Length == 0) {
-                    yield return new SettingsIssue(BuildTarget.NoTarget, true, "A product has no id.", fieldAsset: settings, fieldPath: field);
-                } else if (!productIdPattern.IsMatch(id) || id.StartsWith("android.test")) {
-                    yield return new SettingsIssue(BuildTarget.NoTarget, true, $"Product {id}: Google Play takes 1 to 40 lower-case letters, digits, '_' and '.', starting with a letter or digit, and reserves android.test.",
-                                                   fieldAsset: settings, fieldPath: field);
-                } else if (settings.ApplePrefix.Length + id.Length > AppleIdLimit) {
-                    yield return new SettingsIssue(BuildTarget.iOS, true, $"Product {settings.ApplePrefix}{id} is over the App Store's {AppleIdLimit} characters.", fieldAsset: settings, fieldPath: field);
-                }
+                yield return new SettingsIssue(BuildTarget.NoTarget, true, $"{path} is outside a Resources folder, so the game cannot load it and sells nothing.", "Move it", MoveSettings);
             }
 
             for (var i = 0; i < settings.Products.Count; i++) {
                 var entry = settings.Products[i];
+                if (settings.ApplePrefix.Length + entry.Id.Length > AppleIdLimit)
+                    yield return new SettingsIssue(BuildTarget.iOS, true, $"Product {settings.ApplePrefix}{entry.Id} is over the App Store's {AppleIdLimit} characters.", fieldAsset: settings, fieldPath: $"{nameof(IapSettings.products)}.Array.data[{i}].{nameof(IapSettings.Entry.id)}");
                 if (entry.Type is not IapProductType.Consumable) continue;
 
                 var field = $"{nameof(IapSettings.products)}.Array.data[{i}].{nameof(IapSettings.Entry.granter)}";
@@ -258,7 +253,26 @@ namespace RiseOn.Iap.Editor {
         /// <summary>The project's asset wherever it is, Resources or not; null when the project never saved one.</summary>
         internal static IapSettings Find() => SettingsAssetUtils.Find<IapSettings>(IapSettings.ResourceName);
 
-        internal static IapSettings LoadOrCreate() => SettingsAssetUtils.LoadOrCreate<IapSettings>(IapSettings.ResourceName);
+        internal const string AssetPath = "Assets/RiseOn/IAP/Resources/RiseOnIapSettings.asset";
+        internal static IapSettings LoadOrCreate() {
+            var settings = Find();
+            if (settings) return settings;
+            System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(AssetPath)!);
+            AssetDatabase.Refresh();
+            settings = ScriptableObject.CreateInstance<IapSettings>();
+            AssetDatabase.CreateAsset(settings, AssetPath);
+            AssetDatabase.SaveAssets();
+            return settings;
+        }
+
+        private static void MoveSettings() {
+            var from = SettingsAssetUtils.FindPath<IapSettings>(IapSettings.ResourceName);
+            if (from == null) return;
+            System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(AssetPath)!);
+            AssetDatabase.Refresh();
+            var error = AssetDatabase.MoveAsset(from, AssetPath);
+            if (!string.IsNullOrEmpty(error)) Debug.LogError(error);
+        }
     }
 
     [CustomEditor(typeof(IapSettings))]
@@ -271,8 +285,7 @@ namespace RiseOn.Iap.Editor {
         public int callbackOrder => int.MinValue;
 
         public void OnPreprocessBuild(BuildReport report) {
-            if (report.summary.platform is not (BuildTarget.Android or BuildTarget.iOS or BuildTarget.StandaloneWindows or BuildTarget.StandaloneWindows64
-                or BuildTarget.StandaloneOSX or BuildTarget.StandaloneLinux64 or BuildTarget.WebGL)) throw new BuildFailedException($"IAP: {report.summary.platform} is unsupported; choose Android, iOS, Windows, macOS, Linux or WebGL in Build Profiles.");
+            if (report.summary.platform is not BuildTarget.Android and not BuildTarget.iOS) return;
             var settings = IapSettingsProvider.Find();
             if (!settings) return;
 

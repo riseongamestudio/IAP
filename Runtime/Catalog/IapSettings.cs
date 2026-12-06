@@ -4,6 +4,7 @@ using System.Linq;
 using RiseOn.Utils;
 using Sirenix.OdinInspector;
 using UnityEngine;
+using RiseOn.Bootstrapper;
 
 namespace RiseOn.Iap {
     public enum IapProductType {
@@ -16,6 +17,19 @@ namespace RiseOn.Iap {
     /// The project's store catalog, edited in Project Settings > RiseOn > IAP and kept in a Resources asset.
     /// </summary>
     internal sealed class IapSettings : ScriptableObject {
+        private static IapSettings current;
+        internal static IapSettings Current => current ? current : current = Load();
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetCache() { current = null; }
+
+        [SerializeField, HideInInspector]
+        internal BootStepSettings boot = CreateBoot();
+        private static BootStepSettings CreateBoot() {
+            var result = new BootStepSettings { Background = true };
+            result.Stages.Add(new("Connect", "Connecting store"));
+            return result;
+        }
+
         public const string ResourceName = "RiseOnIapSettings";
 
         [Serializable]

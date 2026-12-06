@@ -43,6 +43,7 @@ namespace RiseOn.Iap {
         /// <summary>Waiting for approval (Ask to Buy, a pending payment); the grant comes when the store approves, maybe in a later session.</summary>
       , Deferred
       , Failed
+      , Unsupported
     }
 
     /// <summary>A purchase the store confirmed in this session, once.</summary>

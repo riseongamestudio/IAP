@@ -19,11 +19,12 @@ quyền sở hữu món không tiêu hao và gói đăng ký từ cửa hàng qu
 
 | Phụ thuộc | Cách có | Dùng cho |
 |---|---|---|
+| `com.riseon.bootstrapper` 3.0.0 | Tự cài theo `package.json` | Dev cấu hình và theo dõi các BootStep |
 | Unity 6000.3 | | Bản đang dùng để phát triển |
 | [Odin Inspector](https://odininspector.com) | Cài tay từ Asset Store | Các mục của trang cài đặt |
 | `com.unity.purchasing` 5.4.3 | Tự cài theo `package.json` | Unity IAP 5 |
 | `com.unity.modules.uielements` 1.0.0 | Module đi kèm Unity, khai trong `package.json` | Sheet Fake Store bằng UI Toolkit/UIDocument |
-| `com.riseon.utils` 4.1.0 | Tự cài theo `package.json` | Các mục của trang cài đặt |
+| `com.riseon.utils` 5.1.1 | Tự cài theo `package.json` | Các mục của trang cài đặt |
 | `com.cysharp.unitask` 2.5.11 | Tự cài theo `package.json`, từ OpenUPM | Các hàm `async` |
 
 "Tự cài" là Package Manager tự lấy theo version từ Unity Registry và các registry khai
@@ -70,10 +71,9 @@ https://github.com/riseongamestudio/IAP.git
 
 ## Tổng quan
 
-Game có thể đăng ký event và bắt đầu chờ `WaitUntilReadyAsync` từ `Awake`. Pack kết
-nối cửa hàng ở `AfterSceneLoad`, sau `Awake` và `OnEnable` của scene đầu và sau các
-injector `BeforeSceneLoad` của Unity IAP. Game mua hàng khi `Product(id).Available`
-là `true`; code cần quyền sở hữu thì chờ readiness hoặc nghe `OwnershipChanged`.
+Dev để Bootstrapper chạy `IapSdk.Boot` (Background mặc định). Step chỉ chờ kết nối SDK; fetch sản phẩm và quyền sở hữu tiếp tục chạy nền. Game chờ outcome của `IapSdk.Boot.WhenReady()`, sau đó chờ `WaitUntilReadyAsync` trước khi mua/restore. API gọi trước Boot hoặc catalog chưa ready nhận lỗi rõ. Step Failed giữ exception gốc và action Retry; SDK Connect không có API hủy nên attempt chờ SDK trả lời, không tạo thêm kết nối song song.
+
+Dev build desktop/WebGL không cần cấu hình cửa hàng mobile; step trả NotApplicable, ghi một lỗi khi khởi tạo và không gọi SDK. `PurchaseAsync` trả Unsupported. Editor chạy fake store qua cùng BootStep.
 
 Món tiêu hao được granter cấp và lưu trước khi gửi xác nhận. `PurchaseAsync` trả
 `Purchased` khi đã cấp/lưu hoặc ghi quyền sở hữu và đã gửi xác nhận;
@@ -83,9 +83,9 @@ Món tiêu hao được granter cấp và lưu trước khi gửi xác nhận. `
 
 1. Dev mở **RiseOn > IAP**, thêm sản phẩm, nhập Google Play Key và Apple Prefix theo
    cửa hàng, rồi chọn granter cho mỗi Consumable.
-2. Dev bấm **Apply** để ghi catalog; khi đổi tên enum đang được script dùng, chọn
-   **Preview Refactor**, xem đường dẫn, rồi **Refactor and Apply**.
-3. Game gọi mua và đọc giá như sau:
+2. Dev bấm **Apply product names** để ghi catalog; khi đổi tên enum đang được script dùng, chọn
+   **Preview product usages**, xem đường dẫn, rồi **Refactor usages + names**.
+3. Game chờ Boot và catalog ready rồi gọi mua và đọc giá như sau:
 
 ```csharp
 var product = IapSdk.Product(IapProductId.Gems);
@@ -97,6 +97,8 @@ if (product.Available) {
 Dev viết granter theo [hướng dẫn giao dịch](Runtime/Purchases/README.md), kiểm thử
 bằng [fake store](Runtime/FakeStore/README.md), và đặt nút Restore của App Store gọi
 `IapSdk.RestoreAsync()`.
+
+Dev bấm **Create IAP settings** để tạo asset tại `Assets/RiseOn/IAP/Resources/RiseOnIapSettings.asset`. Dev tự chuyển asset cũ bằng Project window, giữ `.meta`; chuyển catalog cũ vào `Assets/RiseOn/IAP/Generated/` trước khi Apply để generator không đọc hai catalog.
 
 ## Thành phần
 

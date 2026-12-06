@@ -8,7 +8,8 @@
         "Unity.Purchasing.Utilities",
         "Unity.Purchasing.Security",
         "Unity.Purchasing.SecurityStub",
-        "Unity.Purchasing.SecurityCore"
+        "Unity.Purchasing.SecurityCore",
+        "RiseOn.Bootstrapper"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],

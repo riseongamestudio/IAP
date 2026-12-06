@@ -1,0 +1,38 @@
+﻿using System.Reflection;
+using System;
+using System.Threading;
+using System.Threading.Tasks;
+using NUnit.Framework;
+using RiseOn.Bootstrapper;
+
+namespace RiseOn.Iap.Tests {
+    internal sealed class BootTests {
+        [Test] public void GeneratedCatalogReturnsTheSdkStepInstance() {
+            var catalog = typeof(BootCatalog).GetField("editor", BindingFlags.Static | BindingFlags.NonPublic).GetValue(null) as System.Collections.IDictionary;
+            var found = false;
+            foreach (var entry in catalog.Values) {
+                var factory = entry.GetType().GetField("factory", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(entry) as System.Func<BootStep>;
+                var step = factory();
+                if (step.GetType() != IapSdk.Boot.GetType()) continue;
+                Assert.That(step, Is.SameAs(IapSdk.Boot), "Requires edges must reference the registered instance.");
+                found = true;
+            }
+            Assert.That(found, Is.True, "The production catalog must include this pack step.");
+        }
+
+        [SetUp] public void SetUp() { IapSdk.ResetStatics(); }
+        [TearDown] public void TearDown() { IapSdk.ResetStatics(); }
+        [Test] public void ApiBeforeBootFailsImmediately() {
+            Assert.Throws<InvalidOperationException>(() => IapSdk.WaitUntilReadyAsync());
+            Assert.Throws<InvalidOperationException>(() => IapSdk.Product(default));
+            Assert.Throws<InvalidOperationException>(() => IapSdk.RestoreAsync());
+        }
+        [Test] public async Task CanceledConnectKeepsTheApiUninitialized() {
+            var result = await IapSdk.Boot.ExecuteAsync(null, new CancellationToken(true));
+            Assert.That(result.Outcome, Is.EqualTo(BootOutcome.Canceled));
+            Assert.That(IapSdk.IsReady, Is.False);
+            Assert.Throws<InvalidOperationException>(() => IapSdk.WaitUntilReadyAsync());
+        }
+        [Test] public void DefaultsToBackground() { Assert.That(IapSdk.Boot.Settings.Background, Is.True); }
+    }
+}

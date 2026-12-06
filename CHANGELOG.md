@@ -6,6 +6,22 @@ Mọi thay đổi đáng kể của `com.riseon.iap` được ghi ở đây. Đ�
 
 ## [Unreleased]
 
+### Version đề xuất: 5.0.0 (major)
+
+- Dev tắt domain reload vẫn giữ phiên IAP mới độc lập khi Connect của phiên cũ trả callback sau reset; attempt cũ trả Canceled và không sửa listener/readiness của phiên mới.
+- Dev nhận Boot Failed giữ Message của SDK khi Connect hoàn tất sau callback thất bại terminal; Retry thực sự kết nối lại, lỗi retryable vẫn theo backoff của Unity IAP.
+- Dev đọc Product trong Changed, hoặc Product/Owns ngay khi IsReady/waiter hoàn tất, kể cả fetch đồng bộ; trạng thái API được chốt trong callback Connected trước fetch, Boot vẫn chỉ chờ kết nối.
+- Dev vẫn Revert/Discard catalog có tên trùng, rỗng hoặc sai định dạng; Apply/refactor bị chặn riêng khi validation lỗi. Rời trang cho Discard/Keep, khôi phục snapshot độc lập mà không sửa scripts/store settings.
+
+- Dev dùng `IapSdk.Boot` (Background) thay AfterSceneLoad; step chỉ chờ Connect, game chờ catalog trước mua/restore. Desktop/WebGL trả NotApplicable/Unsupported và không chạy SDK.
+- Dev build desktop/WebGL mà không cấu hình mobile; mỗi pack ghi một lỗi tại khởi tạo, không chặn prebuild và không gọi SDK native.
+- Dev tạo settings bằng nút tại `Assets/RiseOn/IAP/Resources/`; dev tự chuyển asset cũ từ `Assets/RiseOn/Resources/` bằng Project window, giữ `.meta`. Mở trang không tạo hoặc di chuyển asset.
+- Dev bấm Apply product names chỉ ghi tên/catalog; Preview xem usages và Refactor sửa source riêng. Revert product edits chỉ khôi phục authoring chưa Apply; rời trang có hộp Apply/Discard nói đúng phạm vi. Dev chuyển additionalfile cũ vào `Assets/RiseOn/IAP/Generated/` trước khi Apply để không có hai catalog; tool không tự chuyển.
+- Dev Revert nhiều lần nhận snapshot product/granter độc lập; sửa granter sau Revert không làm đổi baseline và Revert không thay store settings.
+- Tester kiểm selected/close/success/decline/pending bằng icon vector cân tâm trên cả hai store và light/dark; caption tách riêng, semantics/focus/animation giữ nguyên.
+- Dev cài `com.riseon.utils` tối thiểu 5.1.1, `com.riseon.bootstrapper` tối thiểu 3.0.0; dev dùng file local trong sandbox khi dependency cùng đợt chưa served.
+
+
 ## [4.1.2] - 2026-12-05
 
 ### Đổi

@@ -65,7 +65,7 @@ namespace RiseOn.Iap.Tests {
                 yield return new WaitForSecondsRealtime(0.3f);
                 Submit(root.Q<Button>("Card" + i));
                 yield return new WaitForSecondsRealtime(0.3f);
-                Assert.That(root.Q<Button>("Payment Method").text, Does.Contain(i == 0 ? "always approves" : i == 1 ? "always declines" : i == 2 ? "approves after" : "declines after"));
+                Assert.That(root.Q<Label>("Payment Caption").text, Does.Contain(i == 0 ? "always approves" : i == 1 ? "always declines" : i == 2 ? "approves after" : "declines after"));
                 Submit(root.Q<Button>("Buy"));
                 Assert.That(answer, Is.Null);
                 Assert.That(root.Q("Result"), Is.Not.Null);
@@ -187,12 +187,12 @@ namespace RiseOn.Iap.Tests {
             Submit(root.Q<Button>("Card3"));
             yield return CheckFade(methods, purchase);
             Assert.That(root.Q<Button>("Payment Method"), Is.SameAs(method));
-            Assert.That(method.text, Does.Contain("declines after"));
+            Assert.That(method.Q<Label>("Payment Caption").text, Does.Contain("declines after"));
             Assert.That(root.Q<Button>("Buy"), Is.SameAs(buy));
             Assert.That(root.focusController.focusedElement, Is.SameAs(method));
             Submit(method);
             yield return CheckFade(purchase, methods);
-            Assert.That(root.Q<Button>("Card3").text, Does.StartWith("✓"));
+            Assert.That(root.Q<Button>("Card3").Q<IapStoreIcon>("Selected").style.visibility.value, Is.EqualTo(Visibility.Visible));
             Submit(methods.Q<Button>());
             yield return CheckFade(methods, purchase);
             Assert.That(root.Q("Sheet"), Is.SameAs(sheet));

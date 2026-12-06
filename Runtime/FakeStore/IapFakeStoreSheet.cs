@@ -231,10 +231,17 @@ namespace RiseOn.Iap {
                 Label(cards, "Fake store test account", 14, true);
                 for (var i = 0; i < testCards.Length; i++) {
                     var index = i;
-                    ActionButton(cards, (card == i ? "✓  " : "") + testCards[i].Label, () => {
+                    var button = ActionButton(cards, "", () => {
                         card = index;
                         Open(false);
                     }, name: "Card" + i);
+                    button.style.flexDirection = FlexDirection.Row;
+                    button.style.alignItems = Align.Center;
+                    var selected = new IapStoreIcon(IapStoreMark.Check, colors.ChipInk) { name = "Selected" };
+                    selected.style.visibility = card == i ? Visibility.Visible : Visibility.Hidden;
+                    selected.style.marginRight = 8;
+                    button.Add(selected);
+                    Label(button, testCards[i].Label, 14);
                 }
                 if (choosingCards) {
                     main.style.display = DisplayStyle.None;
@@ -256,7 +263,7 @@ namespace RiseOn.Iap {
                 var header = Row(context.main);
                 var title = context.Label(header, "Fake Store", 22);
                 title.style.flexGrow = 1;
-                context.ActionButton(header, "×", () => context.Cancel(), name: "Close");
+                context.CloseButton(header);
                 var box = new VisualElement();
                 box.AddToClassList("iap-card");
                 box.style.backgroundColor = context.colors.Card;
@@ -279,7 +286,7 @@ namespace RiseOn.Iap {
                 var header = Row(context.main);
                 var title = context.Label(header, "Google Play", 17, true);
                 title.style.flexGrow = 1;
-                if (context.wide) context.ActionButton(header, "×", () => context.Cancel(), name: "Close");
+                if (context.wide) context.CloseButton(header);
                 context.Rule(context.main);
                 var item = Row(context.main);
                 var icon = new VisualElement { name = "Icon" };
@@ -308,7 +315,13 @@ namespace RiseOn.Iap {
                     context.Label(context.main, "Cancel anytime in Subscriptions on Google Play", 13, true);
                 }
                 context.Rule(context.main);
-                context.ActionButton(context.main, testCards[context.card].Label + "  ›", () => context.Open(true), name: "Payment Method");
+                var payment = context.ActionButton(context.main, "", () => context.Open(true), name: "Payment Method");
+                payment.style.flexDirection = FlexDirection.Row;
+                payment.style.alignItems = Align.Center;
+                var caption = context.Label(payment, testCards[context.card].Label, 14);
+                caption.name = "Payment Caption";
+                caption.style.flexGrow = 1;
+                payment.Add(new IapStoreIcon(IapStoreMark.Next, context.colors.ChipInk));
                 context.Rule(context.main);
                 context.Label(context.main, subscription ? "This is a test subscription. You will not be charged." : "This is a test order, you will not be charged.", 14, true);
                 context.Label(context.main, $"By tapping \"{buy}\", you agree to the Google Play Terms of Service, Privacy Notice. More", 14, true);
@@ -336,16 +349,16 @@ namespace RiseOn.Iap {
             var result = new VisualElement { name = "Result", focusable = true };
             result.AddToClassList("iap-result");
             sheet.Q<ScrollView>().Add(result);
-            var (glyph, tint, title, line) = resultAnswer switch {
-                Answer.Buy when look.Apple => ("✓", colors.Good, "Done", ""),
-                Answer.Buy => ("✓", colors.Good, type is IapProductType.Subscription ? "Subscribed" : "Payment successful", ""),
-                Answer.Decline when look.Apple => ("×", colors.Bad, "Payment Declined", "Your payment method was declined."),
-                Answer.Decline => ("×", colors.Bad, "Your transaction cannot be completed", testCards[1].Label),
-                _ when look.Apple => ("◷", colors.Accent, "Request Sent", "The purchase finishes once it is answered."),
-                _ => ("◷", colors.Accent, "Payment pending", "The purchase finishes once the payment goes through.")
+            var (icon, tint, title, line) = resultAnswer switch {
+                Answer.Buy when look.Apple => (IapStoreMark.Check, colors.Good, "Done", ""),
+                Answer.Buy => (IapStoreMark.Check, colors.Good, type is IapProductType.Subscription ? "Subscribed" : "Payment successful", ""),
+                Answer.Decline when look.Apple => (IapStoreMark.Close, colors.Bad, "Payment Declined", "Your payment method was declined."),
+                Answer.Decline => (IapStoreMark.Close, colors.Bad, "Your transaction cannot be completed", testCards[1].Label),
+                _ when look.Apple => (IapStoreMark.Clock, colors.Accent, "Request Sent", "The purchase finishes once it is answered."),
+                _ => (IapStoreMark.Clock, colors.Accent, "Payment pending", "The purchase finishes once the payment goes through.")
             };
-            var mark = Label(result, glyph, 48);
-            mark.style.color = tint;
+            var mark = new IapStoreIcon(icon, tint, 56) { name = "Result Mark" };
+            result.Add(mark);
             Label(result, title, 17);
             if (line.Length > 0) Label(result, line, 13, true);
             if (animate) ChangePage(result);
@@ -360,8 +373,8 @@ namespace RiseOn.Iap {
         private void Open(bool methods) {
             choosingCards = methods;
             if (methods) {
-                for (var i = 0; i < testCards.Length; i++) cards.Q<Button>("Card" + i).text = (card == i ? "✓  " : "") + testCards[i].Label;
-            } else main.Q<Button>("Payment Method").text = testCards[card].Label + "  ›";
+                for (var i = 0; i < testCards.Length; i++) cards.Q<Button>("Card" + i).Q<IapStoreIcon>("Selected").style.visibility = card == i ? Visibility.Visible : Visibility.Hidden;
+            } else main.Q<Label>("Payment Caption").text = testCards[card].Label;
             ChangePage(methods ? cards : main);
         }
 
@@ -470,6 +483,18 @@ namespace RiseOn.Iap {
             button.style.color = primary ? colors.OnAccent : colors.ChipInk;
             parent.Add(button);
             return button;
+        }
+
+        private void CloseButton(VisualElement parent) {
+            var button = ActionButton(parent, "", Cancel, name: "Close");
+            button.tooltip = "Close purchase sheet";
+            button.style.width = button.style.height = 44;
+            button.style.minWidth = 44;
+            button.style.paddingLeft = button.style.paddingRight = 0;
+            button.style.paddingTop = button.style.paddingBottom = 0;
+            button.style.alignItems = Align.Center;
+            button.style.justifyContent = Justify.Center;
+            button.Add(new IapStoreIcon(IapStoreMark.Close, colors.ChipInk, 20));
         }
 
         private void Rule(VisualElement parent) {

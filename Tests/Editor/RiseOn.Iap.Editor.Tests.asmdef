@@ -1,18 +1,20 @@
 {
-    "name": "RiseOn.Iap.Editor.Tests",
-    "references": [
-        "RiseOn.Iap"
-    ],
-    "includePlatforms": [
-        "Editor"
-    ],
-    "optionalUnityReferences": [
-        "TestAssemblies"
-    ],
-    "defineConstraints": [
-        "ODIN_INSPECTOR",
-        "UNITY_INCLUDE_TESTS"
-    ],
-    "autoReferenced": false,
-    "rootNamespace": "RiseOn.Iap.Editor.Tests"
+  "name": "RiseOn.Iap.Editor.Tests",
+  "references": [
+    "RiseOn.Iap",
+    "RiseOn.Bootstrapper",
+    "UniTask"
+  ],
+  "includePlatforms": [
+    "Editor"
+  ],
+  "optionalUnityReferences": [
+    "TestAssemblies"
+  ],
+  "defineConstraints": [
+    "ODIN_INSPECTOR",
+    "UNITY_INCLUDE_TESTS"
+  ],
+  "autoReferenced": false,
+  "rootNamespace": "RiseOn.Iap.Editor.Tests"
 }

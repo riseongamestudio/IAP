@@ -2,8 +2,7 @@
 
 ## Fake store
 
-Pack có fake store riêng. Nó chạy trong Editor, trên nền tảng không có cửa hàng, và trong
-build bật Fake Store. Sản phẩm mang Title, Description, Price của trang cài đặt, nên
+Pack có fake store riêng. Dev chạy nó qua IapSdk.Boot trong Editor hoặc build Android/iOS bật Fake Store. Sản phẩm mang Title, Description, Price của trang cài đặt, nên
 `IapSdk.Product(...)` và shop của game hiện đúng chữ và giá như sẽ thấy trên cửa hàng (giá
 kiểu `$0.99`, tiền tệ USD).
 

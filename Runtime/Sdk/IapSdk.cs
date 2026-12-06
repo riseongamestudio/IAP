@@ -2,6 +2,8 @@
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
+using System.Threading;
+using RiseOn.Bootstrapper;
 using Cysharp.Threading.Tasks;
 using UnityEngine;
 using UnityEngine.Purchasing;
@@ -9,13 +11,16 @@ using UnityEngine.Purchasing.Security;
 
 namespace RiseOn.Iap {
     /// <summary>
-    /// Unity IAP, connected after the first scene loads (after its Awake and OnEnable callbacks) with the catalog from Project Settings > RiseOn > IAP: products fetched, then the account's purchases.<br/>
+    /// Unity IAP, connected by IapSdk.Boot; catalog and ownership fetches continue after the step completes.<br/>
     /// A paid consumable goes to its product's <see cref="IIapGranter"/> before confirmation; the pack confirms other purchases itself and reports ownership through <see cref="Owns"/> and <see cref="OwnershipChanged"/>.<br/>
     /// Unity's thread only; every event comes on it.
     /// </summary>
     public static class IapSdk {
-        // Unity IAP's name for its fake store, its default where no store runs; its own constant is internal.
-        private const string FakeStoreName = "fake";
+        internal static readonly IapBootStep boot = new();
+        public static BootStep Boot => boot;
+        public static bool IsSupported => Application.isEditor || Application.platform is RuntimePlatform.Android or RuntimePlatform.IPhonePlayer;
+        private static bool initialized;
+        private static StoreConnectionFailureDescription connectionFailure;
 
         // Transactions this session handed to a grant or to the store's confirmation and not confirmed yet: the store hands one
         // again on a restore or a reconnection, and none may be granted or confirmed twice in one session.
@@ -70,11 +75,13 @@ namespace RiseOn.Iap {
         public static bool IsPurchasing => running != null;
 
         public static UniTask WaitUntilReadyAsync() {
+            EnsureInitialized();
             return readySource.Task;
         }
 
         /// <summary>The product with the store's price once it answered.</summary>
         public static IapProduct Product(IapProductId product) {
+            EnsureInitialized();
             var entry = Entry(product);
             return new IapProduct(entry.Id, entry.Type, store?.GetProductById(entry.Id));
         }
@@ -84,6 +91,7 @@ namespace RiseOn.Iap {
         /// False until the store answers, a moment after launch; <see cref="OwnershipChanged"/> tells when that changes it.
         /// </summary>
         public static bool Owns(IapProductId product) {
+            EnsureInitialized();
             var entry = Entry(product);
             if (entry.Type is IapProductType.Consumable) throw new ArgumentException($"{nameof(IapSdk)}: {product} is consumable, and the store keeps no ownership of those");
 
@@ -97,6 +105,9 @@ namespace RiseOn.Iap {
         /// Throws while another purchase runs, and for a consumable with no granter; a product the store has not returned gives <see cref="IapResult.Failed"/>.
         /// </summary>
         public static async UniTask<IapResult> PurchaseAsync(IapProductId target) {
+            if (!IsSupported) return IapResult.Unsupported;
+            EnsureInitialized();
+            if (!ready) throw new InvalidOperationException("Wait for IapSdk.WaitUntilReadyAsync before purchasing; the catalog is not ready.");
             var entry = Entry(target);
             if (entry.Type is IapProductType.Consumable && entry.Granter == null) throw new InvalidOperationException($"{nameof(IapSdk)}: {entry.Id} has no Granter in Project Settings > RiseOn > IAP, so nothing would give it");
             if (running != null) throw new InvalidOperationException($"{nameof(IapSdk)}: a purchase is running; {nameof(IsPurchasing)} tells when it ends");
@@ -117,6 +128,8 @@ namespace RiseOn.Iap {
         /// What comes back is owned again, and what the store no longer holds stops being; false when the store could not answer.
         /// </summary>
         public static UniTask<bool> RestoreAsync() {
+            EnsureInitialized();
+            if (!ready) throw new InvalidOperationException("Wait for IapSdk.WaitUntilReadyAsync before restoring purchases.");
             if (store == null) return UniTask.FromResult(false);
 
             // Unity IAP routes no restore to a custom store. The fake store's purchases come back confirmed, as Google Play's do.
@@ -134,15 +147,24 @@ namespace RiseOn.Iap {
             return source.Task;
         }
 
-        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
-        private static void Launch() {
+        internal static async Task<bool> InitializeAsync(CancellationToken token) {
+            token.ThrowIfCancellationRequested();
+            if (!IsSupported) {
+                Debug.LogError($"IAP: {Application.platform} is unsupported; the store SDK does not start.");
+                return false;
+            }
+            if (initialized) return store != null;
+            if (store != null) Listen(store, false);
+            connectionFailure = null;
+            if (readySource.Task.Status is not UniTaskStatus.Pending) readySource = new();
             // The Editor runs a copy, so that the granters' state neither dirties the asset nor outlives Play mode.
-            var asset = IapSettings.Load();
+            var asset = IapSettings.Current;
             settings = Application.isEditor ? UnityEngine.Object.Instantiate(asset) : asset;
 
             if (Settings.Products.Count == 0) {
+                initialized = true;
                 MarkReady();
-                return;
+                return false;
             }
 
             foreach (var entry in Settings.Products.Where(entry => entry.Type is IapProductType.Consumable && entry.Granter == null)) {
@@ -154,8 +176,8 @@ namespace RiseOn.Iap {
             // Google Play's signature check; StoreKit 2 verifies App Store transactions on the device itself.
             if (Application.platform is RuntimePlatform.Android && !Settings.FakeStore) validator = new CrossPlatformValidator(Convert.FromBase64String(Settings.GooglePlayKey), Application.identifier);
 
-            // The pack's own fake store wherever Unity's would run: in the Editor, on platforms with no store, or when asked.
-            if (Settings.FakeStore || UnityIAPServices.GetDefaultStore() is FakeStoreName) {
+            // Only the Editor or an explicit mobile test build uses the fake store.
+            if (Application.isEditor || Settings.FakeStore) {
                 fakeStore = new IapFakeStore(Settings);
                 UnityIAPServices.AddNewCustomStore(fakeStore);
             }
@@ -165,21 +187,35 @@ namespace RiseOn.Iap {
             // Retryable connection failures need a reconnection policy to use the SDK's backoff.
             store.SetStoreReconnectionRetryPolicyOnDisconnection(new ExponentialBackOffRetryPolicy());
 
-            Listen(store, true);
-            ConnectAsync().Forget();
-
-            static async UniTaskVoid ConnectAsync() {
-                try {
-                    await store.Connect();
-                } catch (Exception exception) {
-                    Debug.LogException(exception);
-                }
+            var attemptStore = store;
+            var attemptSource = readySource;
+            Listen(attemptStore, true);
+            try {
+                // Connect has no cancellation API; keep this attempt until the SDK answers.
+                await attemptStore.Connect();
+                // A completed Connect from an earlier play session must not alter this session.
+                if (!ReferenceEquals(attemptSource, readySource)) throw new OperationCanceledException("The IAP session ended during Connect.");
+                // Unity also completes Connect after a terminal failure callback.
+                if (!initialized || attemptStore.GetConnectionState() is not ConnectionState.Connected)
+                    throw new InvalidOperationException(connectionFailure?.Message ?? "The store completed Connect without a connected callback/state.");
+                return true;
+            } catch (Exception error) {
+                if (!ReferenceEquals(attemptSource, readySource)) throw new OperationCanceledException("The IAP session ended during Connect.", error);
+                initialized = false;
+                Listen(attemptStore, false);
+                attemptSource.TrySetException(error);
+                throw;
             }
+        }
+
+        private static void EnsureInitialized() {
+            if (!IsSupported) throw new PlatformNotSupportedException($"IAP does not run on {Application.platform}.");
+            if (!initialized) throw new InvalidOperationException("Run IapSdk.Boot before calling IapSdk.");
         }
 
         // Static state outlives a play session when the Editor skips the domain reload.
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        private static void ResetStatics() {
+        internal static void ResetStatics() {
             if (store != null) Listen(store, false);
 
             handling.Clear();
@@ -188,6 +224,9 @@ namespace RiseOn.Iap {
             boughtHere.Clear();
             owned.Clear();
             GrantRecord.Reset();
+            readySource.TrySetCanceled();
+            connectionFailure       = null;
+            initialized             = false;
             settings                = null;
             store                   = null;
             fakeStore               = null;
@@ -234,6 +273,9 @@ namespace RiseOn.Iap {
         }
 
         private static void OnStoreConnected() {
+            // A synchronous fetch may notify readers before Connect's task completes.
+            initialized = true;
+            connectionFailure = null;
             store.FetchProducts(Settings.Products.Select(entry => new ProductDefinition(entry.Id, Settings.StoreId(entry.Id), ToUnity(entry.Type))).ToList(), new ProductsRetry());
 
             static ProductType ToUnity(IapProductType type) {
@@ -247,6 +289,7 @@ namespace RiseOn.Iap {
         }
 
         private static void OnStoreDisconnected(StoreConnectionFailureDescription failure) {
+            connectionFailure = failure;
             Debug.LogWarning($"{nameof(IapSdk)}: store disconnected: {failure.Message}");
         }
 

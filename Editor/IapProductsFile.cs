@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Text.RegularExpressions;
 using RiseOn.Utils.Editor;
 using UnityEditor;
 using UnityEngine;
@@ -15,10 +16,12 @@ namespace RiseOn.Iap.Editor {
     /// </summary>
     internal sealed class IapProductsFile : AssetPostprocessor {
         // Unity hands a project's *.{generator assembly}.additionalfile to that generator.
-        internal const string Path = "Assets/RiseOn/IAP/Products.RiseOnIapGenerator.additionalfile";
+        internal const string Path = "Assets/RiseOn/IAP/Generated/Products.RiseOnIapGenerator.additionalfile";
 
         /// <summary>While the settings page draws: it saves the asset on every edit, and writes the file only when Apply is pressed or chosen as it closes.</summary>
         internal static bool held;
+        // Google Play's product-id rule also gates catalog actions.
+        private static readonly Regex productIdPattern = new("^[a-z0-9][a-z0-9_.]{0,39}$");
 
         // The products as they were the last time the page saw them match the file, for Revert. In Library, as only this machine kept them.
         private const string AppliedPath = "Library/RiseOn/IapProductsApplied.json";
@@ -36,6 +39,19 @@ namespace RiseOn.Iap.Editor {
         /// Products that make the same member, one id listed twice or ids that differ only in case or separators, or that share a number, each with the id to edit: the later one's.
         /// </summary>
         internal static IEnumerable<SettingsIssue> Issues(IapSettings settings) {
+            var productIds = settings.Products.Select(entry => entry.Id).ToList();
+            foreach (var id in productIds.Distinct()) {
+                // The first product with the id, for Edit.
+                var field = $"{nameof(IapSettings.products)}.Array.data[{productIds.IndexOf(id)}].{nameof(IapSettings.Entry.id)}";
+                if (id.Length == 0) {
+                    yield return new SettingsIssue(BuildTarget.NoTarget, true, "A product has no id.", fieldAsset: settings, fieldPath: field);
+                } else if (!productIdPattern.IsMatch(id) || id.StartsWith("android.test")) {
+                    yield return new SettingsIssue(BuildTarget.NoTarget, true, $"Product {id}: Google Play takes 1 to 40 lower-case letters, digits, '_' and '.', starting with a letter or digit, and reserves android.test.",
+                                                   fieldAsset: settings, fieldPath: field);
+
+                }
+            }
+
             var products = settings.Products.Select((entry, index) => (entry, index)).ToList();
             foreach (var group in products.Where(product => product.entry.Id.Length > 0).GroupBy(product => Member(product.entry.Id)).Where(group => group.Count() > 1)) {
                 var ids = group.Select(product => product.entry.Id).Distinct().ToList();
@@ -57,8 +73,10 @@ namespace RiseOn.Iap.Editor {
         /// <summary>The file says what the products say.</summary>
         internal static bool IsCurrent(IapSettings settings) => FileText() == Text(settings);
 
-        /// <summary>The asset's products are not the file's, and nothing stops the file from being written.</summary>
-        internal static bool IsPending(IapSettings settings) => !Issues(settings).Any() && !IsCurrent(settings);
+        /// <summary>Authoring differs from the applied snapshot or cannot be generated, including invalid edits.</summary>
+        internal static bool IsPending(IapSettings settings) => !IsCurrent(settings) || !CanApply(settings) || RevertProblem() == null && Snapshot(settings) != LoadAppliedJson();
+
+        internal static bool CanApply(IapSettings settings) => !Issues(settings).Any();
 
         /// <summary>The members whose name changed since the file was written, by number, as code names them.</summary>
         internal static List<(string From, string To)> Renames(IapSettings settings) {
@@ -76,6 +94,7 @@ namespace RiseOn.Iap.Editor {
         /// Numbers the products and writes the catalog after an explicit Apply; this never refactors scripts.
         /// </summary>
         internal static void Sync(IapSettings settings) {
+            if (!CanApply(settings)) return;
             Number(settings);
             if (!IsPending(settings)) return;
 
@@ -106,14 +125,14 @@ namespace RiseOn.Iap.Editor {
 
         /// <summary>Applies only the reviewed scripts before generating the new enum in the same refresh.</summary>
         internal static void Refactor(IapSettings settings, CodeRename.Plan plan, string revision) {
-            if (revision != Revision(settings) || !IsPending(settings)) throw new InvalidOperationException("IAP: catalog preview is stale; preview again.");
+            if (revision != Revision(settings) || !IsPending(settings) || !CanApply(settings)) throw new InvalidOperationException("IAP: catalog preview is stale; preview again.");
             CodeRename.Apply(plan);
             Sync(settings);
         }
 
         /// <summary>Keeps the products while the file matches them, so <see cref="Revert"/> can come back to them; the page calls it as it draws.</summary>
         internal static void Remember(IapSettings settings) {
-            var json = JsonUtility.ToJson(new Applied { file = Text(settings), products = settings.EditableProducts });
+            var json = Snapshot(settings);
             if (json == LoadAppliedJson()) return;
 
             Directory.CreateDirectory(System.IO.Path.GetDirectoryName(AppliedPath)!);
@@ -132,12 +151,16 @@ namespace RiseOn.Iap.Editor {
 
         /// <summary>Takes the products back to when the file last matched them, with undo; check <see cref="RevertProblem"/> first.</summary>
         internal static void Revert(IapSettings settings) {
-            var last = LoadApplied();
+            var last = JsonUtility.FromJson<Applied>(LoadAppliedJson());
             Undo.RecordObject(settings, "Revert IAP Products");
             settings.EditableProducts.Clear();
             settings.EditableProducts.AddRange(last.products);
             EditorUtility.SetDirty(settings);
             AssetDatabase.SaveAssetIfDirty(settings);
+        }
+
+        private static string Snapshot(IapSettings settings) {
+            return JsonUtility.ToJson(new Applied { file = Text(settings), products = settings.EditableProducts });
         }
 
         private static string FileText() {
