@@ -204,6 +204,8 @@ namespace RiseOn.Iap {
                 initialized = false;
                 Listen(attemptStore, false);
                 attemptSource.TrySetException(error);
+                // Boot reports this failure and WaitUntilReadyAsync callers still receive it; reading it here keeps the finalizer from logging it a second time as unobserved.
+                try { attemptSource.Task.GetAwaiter().GetResult(); } catch (Exception) { }
                 throw;
             }
         }

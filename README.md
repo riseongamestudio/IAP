@@ -19,12 +19,12 @@ quyền sở hữu món không tiêu hao và gói đăng ký từ cửa hàng qu
 
 | Phụ thuộc | Cách có | Dùng cho |
 |---|---|---|
-| `com.riseon.bootstrapper` 3.0.0 | Tự cài theo `package.json` | Dev cấu hình và theo dõi các BootStep |
+| `com.riseon.bootstrapper` 3.0.1 | Tự cài theo `package.json` | Dev cấu hình và theo dõi các BootStep |
 | Unity 6000.3 | | Bản đang dùng để phát triển |
 | [Odin Inspector](https://odininspector.com) | Cài tay từ Asset Store | Các mục của trang cài đặt |
 | `com.unity.purchasing` 5.4.3 | Tự cài theo `package.json` | Unity IAP 5 |
 | `com.unity.modules.uielements` 1.0.0 | Module đi kèm Unity, khai trong `package.json` | Sheet Fake Store bằng UI Toolkit/UIDocument |
-| `com.riseon.utils` 5.1.1 | Tự cài theo `package.json` | Các mục của trang cài đặt |
+| `com.riseon.utils` 5.1.3 | Tự cài theo `package.json` | Các mục của trang cài đặt |
 | `com.cysharp.unitask` 2.5.11 | Tự cài theo `package.json`, từ OpenUPM | Các hàm `async` |
 
 "Tự cài" là Package Manager tự lấy theo version từ Unity Registry và các registry khai
@@ -52,7 +52,7 @@ OpenUPM với scope `com.cysharp`, vào `Packages/manifest.json`, rồi thêm pa
     }
   ],
   "dependencies": {
-    "com.riseon.iap": "5.0.0"
+    "com.riseon.iap": "5.0.1"
   }
 }
 ```

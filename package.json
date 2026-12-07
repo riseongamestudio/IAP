@@ -1,19 +1,19 @@
 {
   "name": "com.riseon.iap",
-  "version": "5.0.0",
+  "version": "5.0.1",
   "displayName": "RiseOn IAP",
   "description": "Unity IAP connected through IapSdk.Boot, with background catalog loading, receipt validation and consumable grants",
   "unity": "6000.3",
-  "documentationUrl": "https://github.com/riseongamestudio/IAP/blob/v5.0.0/README.md",
+  "documentationUrl": "https://github.com/riseongamestudio/IAP/blob/v5.0.1/README.md",
   "author": {
     "name": "RiseOn"
   },
   "dependencies": {
     "com.unity.purchasing": "5.4.3",
-    "com.riseon.utils": "5.1.1",
+    "com.riseon.utils": "5.1.3",
     "com.cysharp.unitask": "2.5.11",
     "com.unity.modules.uielements": "1.0.0",
-    "com.riseon.bootstrapper": "3.0.0"
+    "com.riseon.bootstrapper": "3.0.1"
   },
   "repository": {
     "type": "git",

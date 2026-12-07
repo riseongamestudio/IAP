@@ -37,6 +37,12 @@ namespace RiseOn.Iap.Tests {
             var run = CheckFailure();
             while (!run.IsCompleted) yield return null;
             run.GetAwaiter().GetResult();
+            // The failed attempt's ready source is unreferenced after the retry; a finalizer log of its unobserved exception would fail this test.
+            for (var i = 0; i < 2; i++) {
+                GC.Collect();
+                GC.WaitForPendingFinalizers();
+                yield return null;
+            }
 
             static async Task CheckFailure() {
                 var native = new TestStore { fail = true };

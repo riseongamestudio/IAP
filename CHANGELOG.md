@@ -6,6 +6,13 @@ Mọi thay đổi đáng kể của `com.riseon.iap` được ghi ở đây. Đ�
 
 ## [Unreleased]
 
+## [5.0.1] - 2026-12-07
+
+### Thay đổi
+
+- Developer cài Bootstrapper 3.0.1 và Utils 5.1.3 theo bảng README; Utils 5.1.3 chạy phân tích CodeRename của nút Apply trong thời hạn.
+- Developer có Boot Failed kèm Retry thấy lỗi kết nối đúng một lần; người gọi `WaitUntilReadyAsync` vẫn nhận exception.
+
 ## [5.0.0] - 2026-12-06
 
 - Dev tắt domain reload vẫn giữ phiên IAP mới độc lập khi Connect của phiên cũ trả callback sau reset; attempt cũ trả Canceled và không sửa listener/readiness của phiên mới.
