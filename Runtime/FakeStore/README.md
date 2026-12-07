@@ -64,6 +64,42 @@ Bảng cập nhật màu khi theme nền tảng/Editor đổi lúc đang mở, g
 Dev dùng giao diện fake để kiểm thử; settings không có View Prefab cho simulation.
 Người chơi thanh toán qua sheet thật của store/OS, do store quyết định giao diện.
 
+### Âm thanh và haptic
+
+Tester luôn có feedback của Fake Store, không có toggle trong settings. Kiểu App Store
+dùng chime sáng khi **Done**, âm trầm khi **Payment Declined**; kiểu Google Play dùng
+clip riêng cho **Payment successful/Subscribed**, **Your transaction cannot be completed**
+và click ngắn khi bấm nút. Mở bảng chỉ chuẩn bị feedback. Huỷ, **Request Sent/Payment pending**
+và kết quả giao dịch đến muộn sau đóng bảng không phát âm/haptic kết quả.
+
+Pack phát success/error trong frame bật trang kết quả sau fade, không phát lúc mới bấm
+Buy, lúc trả callback cấp đồ, khi đổi theme hay khi đóng bảng. Bảng chờ clip native nạp
+xong trước khi nhận nút, nên lần bấm đầu dùng clip đã sẵn sàng. Thao tác chạm nền để huỷ
+vẫn dùng được trong lúc chuẩn bị.
+
+Tester trên iOS nhận `UINotificationFeedbackGenerator` success/error; pack gọi `prepare()`
+khi mở bảng và trước fade kết quả. Âm WAV PCM do pack tự tổng hợp phát bằng
+`AudioServicesPlaySystemSound`, giữ UI sound mặc định để tuân theo chế độ im lặng/âm lượng
+hệ thống; pack không sửa audio session của game. Tester trên Android nhận
+`View.performHapticFeedback` CONFIRM/REJECT từ API 30, VIRTUAL_KEY/LONG_PRESS ở API cũ,
+không bỏ qua cài đặt touch feedback hệ thống và không cần quyền VIBRATE. SoundPool dùng
+`USAGE_ASSISTANCE_SONIFICATION`; ringer silent/vibrate không kêu, click còn tuân theo
+Touch sounds của máy.
+
+Tester trong Editor và nền tảng khác nghe AudioSource riêng, không nối AudioMixer của
+game, bỏ qua `AudioListener.volume` và `AudioListener.pause`; Editor không rung. Âm/haptic
+không đi qua pack Audio/Vibration, không bị toggle hay volume của game chi phối. Pack
+tự tổng hợp clip, không chứa bản ghi hoặc sound ID riêng của Apple/Google.
+
+Dev dùng feedback này để mô phỏng semantic thanh toán. Tài liệu nền tảng công bố
+[nghĩa haptic Apple](https://developer.apple.com/documentation/uikit/uifeedbackgenerator)
+và [nghĩa haptic Android](https://developer.android.com/develop/ui/views/haptics/haptic-feedback),
+không công bố đầy đủ pattern/âm nội bộ của từng phiên bản StoreKit/Play Store. Fake Store
+dùng Buy thay bước double-click/Face ID thật; haptic success không đọc được cài đặt riêng
+[Haptic on Successful Authentication](https://support.apple.com/guide/iphone/change-face-id-and-attention-settings-iph646624222/ios)
+của Face ID. Dev cần tài khoản test và thiết bị thật để đối chiếu chính xác một phiên bản
+cửa hàng; không dùng bảng fake để kiểm sinh trắc hay tài sản âm thanh của store.
+
 Món không tiêu hao và gói đăng ký đã mua chỉ còn trong phiên chơi đó: mở lại game là
 mất, `IapSdk.Owns` thành `false`. Restore trong cùng phiên trả lại chúng ở dạng đã xác
 nhận.

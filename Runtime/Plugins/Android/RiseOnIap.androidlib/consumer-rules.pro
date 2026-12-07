@@ -1,0 +1,1 @@
+-keep class com.riseon.iap.StoreFeedback { public *; }

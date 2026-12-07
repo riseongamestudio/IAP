@@ -106,6 +106,7 @@ namespace RiseOn.Iap {
         private IapProductType type;
         private Palette colors;
         private Look look;
+        private IapStoreFeedback feedback;
         private bool followTheme, wide, closing, choosingCards;
         private int card;
         private float clock, nextThemePoll, pageClock, resultLeft = -1;
@@ -132,6 +133,7 @@ namespace RiseOn.Iap {
             context.followTheme = followTheme;
             context.answered = answered;
             try {
+                context.feedback = new IapStoreFeedback(host, look.Apple);
                 context.panel = ScriptableObject.CreateInstance<PanelSettings>();
                 context.panel.sortingOrder = sortingOrder;
                 context.panel.scaleMode = PanelScaleMode.ScaleWithScreenSize;
@@ -250,6 +252,7 @@ namespace RiseOn.Iap {
                 }
             }
             if (resultLeft >= 0) DrawResult(false);
+            sheet.SetEnabled(feedback.Ready && !closing);
             Place(closing ? 1 - Mathf.Pow(Mathf.Clamp01(clock / CloseTime), 2) : 1 - Mathf.Pow(1 - Mathf.Clamp01(clock / OpenTime), 3));
 
             static void BuildApple(IapFakeStoreSheet context) {
@@ -342,6 +345,7 @@ namespace RiseOn.Iap {
             if (closing || resultLeft >= 0) return;
             resultAnswer = answer;
             resultLeft = answer is Answer.Buy ? ResultTime : ResultTime + 0.6f;
+            feedback.Prepare();
             DrawResult();
         }
 
@@ -393,11 +397,23 @@ namespace RiseOn.Iap {
 
         private void Update() {
             clock += Time.unscaledDeltaTime;
+            if (!closing && !sheet.enabledSelf) {
+                try {
+                    sheet.SetEnabled(feedback.Ready);
+                } catch (Exception exception) {
+                    Debug.LogException(exception);
+                    Close(Answer.Decline);
+                }
+            }
             if (!closing && nextPage != null) UpdatePage(this);
             if (followTheme && nextPage == null && Time.unscaledTime >= nextThemePoll) {
                 nextThemePoll = Time.unscaledTime + 0.25f;
                 var next = Look.Current;
                 if (next.Dark != look.Dark || next.Apple != look.Apple) {
+                    if (next.Apple != look.Apple) {
+                        feedback.Dispose();
+                        feedback = new IapStoreFeedback(gameObject, next.Apple);
+                    }
                     look = next;
                     Build();
                 }
@@ -429,6 +445,10 @@ namespace RiseOn.Iap {
                     if (context.resultLeft >= 0 && context.strip != null) context.strip.style.display = DisplayStyle.None;
                     context.page = context.nextPage;
                     context.page.style.display = DisplayStyle.Flex;
+                    if (context.page.name is "Result") {
+                        if (context.resultAnswer is Answer.Buy) context.feedback.Play(IapStoreFeedback.Cue.Success);
+                        else if (context.resultAnswer is Answer.Decline) context.feedback.Play(IapStoreFeedback.Cue.Error);
+                    }
                 }
                 context.page.style.opacity = Mathf.Clamp01((context.pageClock - PageTime) / PageTime);
                 if (context.pageClock < PageTime * 2) return;
@@ -465,6 +485,7 @@ namespace RiseOn.Iap {
 
         private void OnDestroy() {
             if (current == this) current = null;
+            feedback?.Dispose();
             if (panel) Destroy(panel);
             Send(Answer.Cancel);
         }
@@ -478,7 +499,11 @@ namespace RiseOn.Iap {
         }
 
         private Button ActionButton(VisualElement parent, string text, Action clicked, bool primary = false, string name = null) {
-            var button = new Button(() => { if (!closing && resultLeft < 0 && nextPage == null) clicked(); }) { text = text, name = name };
+            var button = new Button(() => {
+                if (closing || resultLeft >= 0 || nextPage != null || !feedback.Ready) return;
+                feedback.Play(IapStoreFeedback.Cue.Tap);
+                clicked();
+            }) { text = text, name = name };
             button.style.backgroundColor = primary ? colors.Accent : colors.Chip;
             button.style.color = primary ? colors.OnAccent : colors.ChipInk;
             parent.Add(button);

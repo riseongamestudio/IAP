@@ -6,6 +6,13 @@ Mọi thay đổi đáng kể của `com.riseon.iap` được ghi ở đây. Đ�
 
 ## [Unreleased]
 
+## [5.1.0] - 2026-12-08
+
+### Thêm
+
+- Tester Fake Store nghe clip tự tổng hợp theo kiểu App Store/Google Play và nhận haptic hệ thống success/error đúng frame trang kết quả bắt đầu hiện; huỷ/pending và callback giao dịch muộn không phát nhầm kết quả.
+- Tester Android/iOS dùng feedback native độc lập Audio/Vibration và volume/mute/pause của game, tuân theo silent/ringer và touch feedback hệ thống. Bảng nạp sẵn âm/generator trước lần bấm đầu; Editor dùng AudioSource riêng, bỏ qua listener volume/pause, không rung. Không thêm toggle hay dependency pack; dev nhận module Unity Audio/Android JNI cùng package.
+
 ## [5.0.1] - 2026-12-07
 
 ### Thay đổi

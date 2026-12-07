@@ -1,0 +1,10 @@
+apply plugin: 'com.android.library'
+
+android {
+    namespace "com.riseon.iap"
+    compileSdkVersion 34
+    defaultConfig {
+        minSdkVersion 23
+        consumerProguardFiles 'consumer-rules.pro'
+    }
+}

@@ -1,6 +1,7 @@
+# Unity-generated tooling sidecars are optional; keep any already tracked pairs.
 .DS_Store
-.riseon-cache/
 .riseon-state/
+.riseon-cache/
 __pycache__/
 /tools.meta
 /tools/**/*.meta
