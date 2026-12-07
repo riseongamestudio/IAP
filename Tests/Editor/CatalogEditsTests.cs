@@ -1,10 +1,9 @@
 ﻿using System;
-using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Reflection;
 using NUnit.Framework;
-using UnityEditor;
+using RiseOn.Utils.TestSupport;
 using UnityEngine;
 
 namespace RiseOn.Iap.Tests {
@@ -47,31 +46,5 @@ namespace RiseOn.Iap.Tests {
             }
         }
 
-        // Makes the file's folders through the AssetDatabase and gives the project back as it was: the file's old bytes or none, and no folder the test made.
-        private sealed class FileGuard : IDisposable {
-            private readonly string path;
-            private readonly byte[] before;
-            private readonly string topmost;
-
-            public FileGuard(string path) {
-                this.path = path;
-                before = File.Exists(path) ? File.ReadAllBytes(path) : null;
-                var missing = new Stack<string>();
-                for (var folder = Parent(path); !AssetDatabase.IsValidFolder(folder); folder = Parent(folder)) missing.Push(folder);
-                foreach (var folder in missing) {
-                    AssetDatabase.CreateFolder(Parent(folder), System.IO.Path.GetFileName(folder));
-                    Assert.That(AssetDatabase.IsValidFolder(folder), Is.True, $"{folder} exists on disk without the AssetDatabase knowing it; an earlier test left it.");
-                    topmost ??= folder;
-                }
-            }
-
-            public void Dispose() {
-                if (before != null) File.WriteAllBytes(path, before);
-                else if (!AssetDatabase.DeleteAsset(path)) File.Delete(path);
-                if (topmost != null) AssetDatabase.DeleteAsset(topmost);
-            }
-
-            private static string Parent(string path) => System.IO.Path.GetDirectoryName(path).Replace('\\', '/');
-        }
     }
 }

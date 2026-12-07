@@ -6,6 +6,16 @@ Mọi thay đổi đáng kể của `com.riseon.iap` được ghi ở đây. Đ�
 
 ## [Unreleased]
 
+## [5.1.1] - 2026-12-08
+
+### Sửa
+
+- Người bảo trì kiểm fade theo từng delta thời gian thực và lưu frame trace; test bước thời gian xác nhận cả hai nửa fade cùng frame dài vượt toàn bộ chuyển trang.
+
+- Người bảo trì chạy fake-store tests trong consumer nhiều pack giữ Canvas/EventSystem đã có của game; fixture chỉ dọn object do nó tạo.
+
+- Người bảo trì dùng Utils 6.0.0 cho helper test và điều phối rename dùng chung; không còn bản sao FileGuard hoặc compiler runner trong pack.
+
 ## [5.1.0] - 2026-12-08
 
 ### Thêm

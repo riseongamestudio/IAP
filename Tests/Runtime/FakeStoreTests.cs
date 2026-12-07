@@ -1,4 +1,6 @@
 ﻿using System.Collections;
+using System.Collections.Generic;
+using System.Linq;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.EventSystems;
@@ -11,12 +13,22 @@ namespace RiseOn.Iap.Tests {
     internal sealed class FakeStoreTests {
         private readonly ProductMetadata product = new("$1.99", "Test product", "Test description", "USD", 1.99m);
 
+        private HashSet<int> existingEvents;
+        private HashSet<int> existingSheets;
+
+        [UnitySetUp]
+        public IEnumerator PreserveGameObjects() {
+            yield return null;
+            existingEvents = Object.FindObjectsByType<EventSystem>(FindObjectsSortMode.None).Select(value => value.GetInstanceID()).ToHashSet();
+            existingSheets = Object.FindObjectsByType<IapFakeStoreSheet>(FindObjectsSortMode.None).Select(value => value.GetInstanceID()).ToHashSet();
+        }
+
         [UnityTearDown]
         public IEnumerator Cleanup() {
             Time.timeScale = 1;
             IapFakeStoreSheet.ScreenSize = null;
-            foreach (var sheet in Object.FindObjectsByType<IapFakeStoreSheet>(FindObjectsSortMode.None)) Object.Destroy(sheet.gameObject);
-            foreach (var events in Object.FindObjectsByType<EventSystem>(FindObjectsSortMode.None)) Object.Destroy(events.gameObject);
+            foreach (var sheet in Object.FindObjectsByType<IapFakeStoreSheet>(FindObjectsSortMode.None).Where(value => !existingSheets.Contains(value.GetInstanceID()))) Object.Destroy(sheet.gameObject);
+            foreach (var events in Object.FindObjectsByType<EventSystem>(FindObjectsSortMode.None).Where(value => !existingEvents.Contains(value.GetInstanceID()))) Object.Destroy(events.gameObject);
             yield return null;
         }
 
@@ -36,14 +48,16 @@ namespace RiseOn.Iap.Tests {
         public IEnumerator BothStoresAndThemesUseIndependentPanels() {
             foreach (var apple in new[] { false, true }) {
                 foreach (var dark in new[] { false, true }) {
+                    var eventsBefore = Object.FindObjectsByType<EventSystem>(FindObjectsSortMode.None).Select(value => value.GetInstanceID()).ToArray();
+                    var canvasesBefore = Object.FindObjectsByType<Canvas>(FindObjectsSortMode.None).Select(value => value.GetInstanceID()).ToArray();
                     IapFakeStoreSheet.Show(product, IapProductType.Subscription, new IapFakeStoreSheet.Look(apple, dark), 27001, _ => { });
                     yield return null;
                     var document = Object.FindAnyObjectByType<IapFakeStoreSheet>().GetComponent<UIDocument>();
                     Assert.That(document.panelSettings.sortingOrder, Is.EqualTo(27001));
                     Assert.That(document.rootVisualElement.ClassListContains(dark ? "iap-dark" : "iap-light"), Is.True);
                     Assert.That(document.rootVisualElement.Q<Button>("Buy").text, Is.EqualTo("Subscribe"));
-                    Assert.That(Object.FindObjectsByType<EventSystem>(FindObjectsSortMode.None), Is.Empty);
-                    Assert.That(Object.FindObjectsByType<Canvas>(FindObjectsSortMode.None), Is.Empty);
+                    Assert.That(Object.FindObjectsByType<EventSystem>(FindObjectsSortMode.None).Select(value => value.GetInstanceID()), Is.EquivalentTo(eventsBefore));
+                    Assert.That(Object.FindObjectsByType<Canvas>(FindObjectsSortMode.None).Select(value => value.GetInstanceID()), Is.EquivalentTo(canvasesBefore));
                     Object.Destroy(document.gameObject);
                     yield return null;
                 }
@@ -121,11 +135,12 @@ namespace RiseOn.Iap.Tests {
         [UnityTest]
         public IEnumerator ExistingEventSystemIsNeverCreatedOrRepaired() {
             foreach (var valid in new[] { true, false }) {
+                var eventsBefore = Object.FindObjectsByType<EventSystem>(FindObjectsSortMode.None).Select(value => value.GetInstanceID()).ToArray();
                 var events = new GameObject("Game input", typeof(EventSystem));
                 if (valid) events.AddComponent<StandaloneInputModule>();
                 IapFakeStoreSheet.Show(product, IapProductType.Consumable, 32000, _ => { });
                 yield return null;
-                Assert.That(Object.FindObjectsByType<EventSystem>(FindObjectsSortMode.None).Length, Is.EqualTo(1));
+                Assert.That(Object.FindObjectsByType<EventSystem>(FindObjectsSortMode.None).Select(value => value.GetInstanceID()), Is.EquivalentTo(eventsBefore.Concat(new[] { events.GetComponent<EventSystem>().GetInstanceID() })));
                 Assert.That(events.GetComponents<BaseInputModule>().Length, Is.EqualTo(valid ? 1 : 0));
                 Object.Destroy(Object.FindAnyObjectByType<IapFakeStoreSheet>().gameObject);
                 Object.Destroy(events);
@@ -366,22 +381,61 @@ namespace RiseOn.Iap.Tests {
             root.SendEvent(tab);
         }
 
+        [UnityTest]
+        public IEnumerator PaymentPageFadeKeepsItsCurveAndHandlesAFrameLongerThanTheTransition() {
+            Time.timeScale = 0;
+            IapFakeStoreSheet.Show(product, IapProductType.Consumable, new IapFakeStoreSheet.Look(false, false), 32000, _ => { });
+            yield return new WaitForSecondsRealtime(0.35f);
+            var context = Object.FindAnyObjectByType<IapFakeStoreSheet>();
+            context.enabled = false;
+            var root = context.GetComponent<UIDocument>().rootVisualElement;
+            var purchase = root.Q("Purchase");
+            var methods = root.Q("Payment Methods");
+            Submit(root.Q<Button>("Payment Method"));
+            context.UpdatePage(0.06f);
+            Assert.That(purchase.style.opacity.value, Is.EqualTo(0.5f).Within(0.001f));
+            Assert.That(methods.style.display.value, Is.EqualTo(DisplayStyle.None));
+            context.UpdatePage(0.06f);
+            Assert.That(purchase.style.display.value, Is.EqualTo(DisplayStyle.None));
+            Assert.That(methods.style.display.value, Is.EqualTo(DisplayStyle.Flex));
+            Assert.That(methods.style.opacity.value, Is.EqualTo(0).Within(0.001f));
+            context.UpdatePage(0.06f);
+            Assert.That(methods.style.opacity.value, Is.EqualTo(0.5f).Within(0.001f));
+            context.UpdatePage(0.061f);
+            Assert.That(methods.style.opacity.value, Is.EqualTo(1));
+            Submit(methods.Q<Button>());
+            context.UpdatePage(0.5f);
+            Assert.That(methods.style.opacity.value, Is.EqualTo(0));
+            Assert.That(methods.style.display.value, Is.EqualTo(DisplayStyle.None));
+            Assert.That(purchase.style.display.value, Is.EqualTo(DisplayStyle.Flex));
+            Assert.That(purchase.style.opacity.value, Is.EqualTo(1));
+            Assert.That(root.focusController.focusedElement, Is.SameAs(root.Q<Button>("Payment Method")));
+        }
+
         private static IEnumerator CheckFade(VisualElement outgoing, VisualElement incoming) {
-            var fadedOut = false;
-            var fadedIn = false;
-            var until = Time.realtimeSinceStartup + 0.4f;
-            while (Time.realtimeSinceStartup < until) {
-                if (outgoing.style.display.value is not DisplayStyle.None) {
-                    Assert.That(incoming.style.display.value, Is.EqualTo(DisplayStyle.None));
-                    if (outgoing.style.opacity.value > 0 && outgoing.style.opacity.value < 1) fadedOut = true;
-                } else if (incoming.style.opacity.value > 0 && incoming.style.opacity.value < 1) fadedIn = true;
+            var elapsed = 0f;
+            var deadline = Time.realtimeSinceStartup + 5;
+            var trace = new System.Text.StringBuilder();
+            while (true) {
+                trace.AppendLine($"frame={Time.frameCount} delta={Time.unscaledDeltaTime:R} elapsed={elapsed:R} out={outgoing.style.display.value}/{outgoing.style.opacity.value:R} in={incoming.style.display.value}/{incoming.style.opacity.value:R}");
+                var message = trace.ToString();
+                var opacity = outgoing.style.opacity.keyword is StyleKeyword.Null ? outgoing.resolvedStyle.opacity : outgoing.style.opacity.value;
+                if (elapsed < 0.12f) {
+                    Assert.That(outgoing.style.display.value, Is.EqualTo(DisplayStyle.Flex), message);
+                    Assert.That(incoming.style.display.value, Is.EqualTo(DisplayStyle.None), message);
+                    Assert.That(opacity, Is.EqualTo(1 - elapsed / 0.12f).Within(0.001f), message);
+                } else {
+                    Assert.That(outgoing.style.display.value, Is.EqualTo(DisplayStyle.None), message);
+                    Assert.That(outgoing.style.opacity.value, Is.EqualTo(0), message);
+                    Assert.That(incoming.style.display.value, Is.EqualTo(DisplayStyle.Flex), message);
+                    Assert.That(incoming.style.opacity.value, Is.EqualTo(Mathf.Clamp01((elapsed - 0.12f) / 0.12f)).Within(0.001f), message);
+                }
+                if (elapsed >= 0.24f) break;
+                Assert.That(Time.realtimeSinceStartup, Is.LessThan(deadline), "No completed transition. " + message);
                 yield return null;
+                elapsed += Time.unscaledDeltaTime;
             }
-            Assert.That(fadedOut, Is.True, "The outgoing page must fade before hiding.");
-            Assert.That(fadedIn, Is.True, "The incoming page must fade after the outgoing page hides.");
-            Assert.That(outgoing.style.display.value, Is.EqualTo(DisplayStyle.None));
-            Assert.That(incoming.style.display.value, Is.EqualTo(DisplayStyle.Flex));
-            Assert.That(incoming.style.opacity.value, Is.EqualTo(1));
+            TestContext.WriteLine(trace.ToString());
         }
 
         private static void Submit(Button button) {

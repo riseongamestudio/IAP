@@ -405,7 +405,7 @@ namespace RiseOn.Iap {
                     Close(Answer.Decline);
                 }
             }
-            if (!closing && nextPage != null) UpdatePage(this);
+            if (!closing && nextPage != null) UpdatePage(Time.unscaledDeltaTime);
             if (followTheme && nextPage == null && Time.unscaledTime >= nextThemePoll) {
                 nextThemePoll = Time.unscaledTime + 0.25f;
                 var next = Look.Current;
@@ -430,32 +430,33 @@ namespace RiseOn.Iap {
             Place(1 - fall * fall);
             if (fall >= 1) Destroy(gameObject);
 
-            static void UpdatePage(IapFakeStoreSheet context) {
-                var previous = context.pageClock;
-                context.pageClock += Time.unscaledDeltaTime;
-                if (context.pageClock < PageTime) {
-                    context.page.style.opacity = 1 - context.pageClock / PageTime;
-                    if (context.resultLeft >= 0 && context.strip != null) context.strip.style.opacity = context.page.style.opacity;
-                    return;
-                }
-                if (previous < PageTime) {
-                    // Keep the outgoing content until it is fully transparent.
-                    context.page.style.opacity = 0;
-                    context.page.style.display = DisplayStyle.None;
-                    if (context.resultLeft >= 0 && context.strip != null) context.strip.style.display = DisplayStyle.None;
-                    context.page = context.nextPage;
-                    context.page.style.display = DisplayStyle.Flex;
-                    if (context.page.name is "Result") {
-                        if (context.resultAnswer is Answer.Buy) context.feedback.Play(IapStoreFeedback.Cue.Success);
-                        else if (context.resultAnswer is Answer.Decline) context.feedback.Play(IapStoreFeedback.Cue.Error);
-                    }
-                }
-                context.page.style.opacity = Mathf.Clamp01((context.pageClock - PageTime) / PageTime);
-                if (context.pageClock < PageTime * 2) return;
-                context.nextPage = null;
-                if (context.page.name is "Result") context.page.Focus();
-                else (context.page.Q<Button>("Payment Method") ?? context.page.Q<Button>())?.Focus();
+        }
+
+        internal void UpdatePage(float deltaTime) {
+            var previous = pageClock;
+            pageClock += deltaTime;
+            if (pageClock < PageTime) {
+                page.style.opacity = 1 - pageClock / PageTime;
+                if (resultLeft >= 0 && strip != null) strip.style.opacity = page.style.opacity;
+                return;
             }
+            if (previous < PageTime) {
+                // Keep the outgoing content until it is fully transparent.
+                page.style.opacity = 0;
+                page.style.display = DisplayStyle.None;
+                if (resultLeft >= 0 && strip != null) strip.style.display = DisplayStyle.None;
+                page = nextPage;
+                page.style.display = DisplayStyle.Flex;
+                if (page.name is "Result") {
+                    if (resultAnswer is Answer.Buy) feedback.Play(IapStoreFeedback.Cue.Success);
+                    else if (resultAnswer is Answer.Decline) feedback.Play(IapStoreFeedback.Cue.Error);
+                }
+            }
+            page.style.opacity = Mathf.Clamp01((pageClock - PageTime) / PageTime);
+            if (pageClock < PageTime * 2) return;
+            nextPage = null;
+            if (page.name is "Result") page.Focus();
+            else (page.Q<Button>("Payment Method") ?? page.Q<Button>())?.Focus();
         }
 
         private void Place(float shown) {

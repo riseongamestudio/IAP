@@ -103,3 +103,8 @@ cửa hàng; không dùng bảng fake để kiểm sinh trắc hay tài sản â
 Món không tiêu hao và gói đăng ký đã mua chỉ còn trong phiên chơi đó: mở lại game là
 mất, `IapSdk.Owns` thành `false`. Restore trong cùng phiên trả lại chúng ở dạng đã xác
 nhận.
+
+Người bảo trì chạy PlayMode tests với graphics: kiểm fade đối chiếu opacity với delta
+thời gian thực từng frame và ghi trace trong XML. Test bước thời gian kiểm điểm giữa
+hai nửa fade và trường hợp một frame dài hơn cả chuyển trang; game dừng thời gian
+vẫn chuyển trang đúng.

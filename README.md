@@ -26,7 +26,7 @@ quyền sở hữu món không tiêu hao và gói đăng ký từ cửa hàng qu
 | `com.unity.modules.uielements` 1.0.0 | Module đi kèm Unity, khai trong `package.json` | Sheet Fake Store bằng UI Toolkit/UIDocument |
 | `com.unity.modules.audio` 1.0.0 | Module đi kèm Unity, khai trong `package.json` | AudioSource độc lập cho Fake Store trong Editor và nền tảng khác |
 | `com.unity.modules.androidjni` 1.0.0 | Module đi kèm Unity, khai trong `package.json` | Native feedback và theme Android của Fake Store |
-| `com.riseon.utils` 5.1.3 | Tự cài theo `package.json` | Các mục của trang cài đặt |
+| `com.riseon.utils` 6.0.0 | Tự cài theo `package.json` | Các mục của trang cài đặt |
 | `com.cysharp.unitask` 2.5.11 | Tự cài theo `package.json`, từ OpenUPM | Các hàm `async` |
 
 "Tự cài" là Package Manager tự lấy theo version từ Unity Registry và các registry khai
@@ -54,7 +54,7 @@ OpenUPM với scope `com.cysharp`, vào `Packages/manifest.json`, rồi thêm pa
     }
   ],
   "dependencies": {
-    "com.riseon.iap": "5.1.0"
+    "com.riseon.iap": "5.1.1"
   }
 }
 ```
@@ -116,6 +116,8 @@ Dev chỉnh **Fake Store Order** trong mục **Stores** của settings IAP (mặ
 Dev dùng uGUI cùng UITK cấu hình input module của game theo backend đang bật;
 pack không tạo EventSystem. Module `com.unity.modules.uielements` đi kèm Unity 6.
 Tester đổi theme nền tảng/Editor để kiểm cả light/dark. Sheet thanh toán thật do store sở hữu.
+
+Người bảo trì kiểm bản này cùng Utils 6.0.0; project kiểm phát hành cài Utils từ registry RiseOn theo bảng dependency. Người viết test dùng assembly `RiseOn.Utils.TestSupport` để bảo vệ file/meta và dọn folder do test tạo.
 
 ## Lịch sử thay đổi
 
