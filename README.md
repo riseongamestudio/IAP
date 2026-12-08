@@ -19,13 +19,11 @@ quyền sở hữu món không tiêu hao và gói đăng ký từ cửa hàng qu
 
 | Phụ thuộc | Cách có | Dùng cho |
 |---|---|---|
-| `com.riseon.bootstrapper` 3.1.0 | Tự cài theo `package.json` | Dev cấu hình và theo dõi các BootStep |
+| `com.riseon.bootstrapper` 4.0.0 | Tự cài theo `package.json` | Dev cấu hình và theo dõi các BootStep |
 | Unity 6000.3 | | Bản đang dùng để phát triển |
 | [Odin Inspector](https://odininspector.com) | Cài tay từ Asset Store | Các mục của trang cài đặt |
 | `com.unity.purchasing` 5.4.3 | Tự cài theo `package.json` | Unity IAP 5 |
 | `com.unity.modules.uielements` 1.0.0 | Module đi kèm Unity, khai trong `package.json` | Sheet Fake Store bằng UI Toolkit/UIDocument |
-| `com.unity.modules.audio` 1.0.0 | Module đi kèm Unity, khai trong `package.json` | AudioSource độc lập cho Fake Store trong Editor và nền tảng khác |
-| `com.unity.modules.androidjni` 1.0.0 | Module đi kèm Unity, khai trong `package.json` | Native feedback và theme Android của Fake Store |
 | `com.riseon.utils` 6.0.0 | Tự cài theo `package.json` | Các mục của trang cài đặt |
 | `com.cysharp.unitask` 2.5.11 | Tự cài theo `package.json`, từ OpenUPM | Các hàm `async` |
 
@@ -54,7 +52,7 @@ OpenUPM với scope `com.cysharp`, vào `Packages/manifest.json`, rồi thêm pa
     }
   ],
   "dependencies": {
-    "com.riseon.iap": "5.1.1"
+    "com.riseon.iap": "6.0.0"
   }
 }
 ```
@@ -100,7 +98,7 @@ Dev viết granter theo [hướng dẫn giao dịch](Runtime/Purchases/README.md
 bằng [fake store](Runtime/FakeStore/README.md), và đặt nút Restore của App Store gọi
 `IapSdk.RestoreAsync()`.
 
-Dev bấm **Create IAP settings** để tạo asset tại `Assets/RiseOn/IAP/Resources/RiseOnIapSettings.asset`. Dev tự chuyển asset cũ bằng Project window, giữ `.meta`; chuyển catalog cũ vào `Assets/RiseOn/IAP/Generated/` trước khi Apply để generator không đọc hai catalog.
+Dev bấm **Create IAP settings** để tạo asset tại `Assets/RiseOn/IAP/Resources/RiseOnIapSettings.asset`. Catalog có kiểu được sinh tại `Assets/RiseOn/IAP/Generated/` khi Apply.
 
 ## Thành phần
 
@@ -122,6 +120,12 @@ Người bảo trì kiểm bản này cùng Utils 6.0.0; project kiểm phát h�
 ## Lịch sử thay đổi
 
 Dev nâng cấp pack đọc [CHANGELOG](CHANGELOG.md), gồm hướng dẫn API và thời điểm khởi động.
+
+## Profile khởi động
+
+Dev cấu hình bật/tắt, chặn/nền, predecessor, weight, text, action lỗi và ngưỡng chậm trong **Project Settings > RiseOn > Bootstrapper**, theo từng profile. Pack chỉ khai `CreateDefaults()` và dependency bắt buộc; settings nghiệp vụ vẫn thuộc pack này.
+
+Auto mặc định kích hoạt boot một lần từ scene đầu tiên (scene chưa gán dùng Default). Dev muốn kích hoạt chủ động tắt Auto và gọi `BootSdk.Start(BootProfiles.Gameplay)` sau khi Apply profile keys; hàm trả ngay cùng `BootRun` khi gọi lại cùng profile. Dev `await BootSdk.Completed` để chờ bước chặn hoặc gọi `WhenReady()` trên BootStep tương ứng của pack để đọc kết quả bước. Chờ trước kích hoạt hoặc bước bị tắt báo lỗi rõ; profile khác sau kích hoạt bị từ chối. Dev đọc Snapshot/Report để xem cả bước nền.
 
 ## Giấy phép
 

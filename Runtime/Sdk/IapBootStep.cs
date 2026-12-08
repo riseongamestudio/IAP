@@ -7,8 +7,11 @@ using UnityEngine;
 namespace RiseOn.Iap {
     internal sealed class IapBootStep : BootStep {
         internal enum Stage { Connect }
-        public override BootStepSettings Settings => IapSettings.Current.boot;
-        public override UnityEngine.Object SettingsOwner => IapSettings.Current;
+        public override BootStepSettings CreateDefaults() {
+            var result = new BootStepSettings { Background = true };
+            result.Stages.Add(new("Connect", "Connecting store"));
+            return result;
+        }
         public override string Name => "IAP";
         public override bool CanRetry => true;
         public override void Declare(BootDeclaration declaration) { declaration.Stages<Stage>(); }

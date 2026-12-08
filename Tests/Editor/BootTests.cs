@@ -33,6 +33,6 @@ namespace RiseOn.Iap.Tests {
             Assert.That(IapSdk.IsReady, Is.False);
             Assert.Throws<InvalidOperationException>(() => IapSdk.WaitUntilReadyAsync());
         }
-        [Test] public void DefaultsToBackground() { Assert.That(IapSdk.Boot.Settings.Background, Is.True); }
+        [Test] public void DefaultsToBackground() { Assert.That(IapSdk.Boot.CreateDefaults().Background, Is.True); }
     }
 }
