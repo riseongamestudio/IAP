@@ -6,6 +6,8 @@ Mọi thay đổi đáng kể của `com.riseon.iap` được ghi ở đây. Đ�
 
 ## [Unreleased]
 
+## [6.0.0] - 2026-12-08
+
 
 ### Thay đổi
 
