@@ -6,6 +6,10 @@ Mọi thay đổi đáng kể của `com.riseon.iap` được ghi ở đây. Đ�
 
 ## [Unreleased]
 
+## [6.0.1] - 2026-12-09
+
+- Dev dùng theme control chung của Utils cho toàn bộ control con trong view giả lập, kể cả thanh cuộn khi nội dung tràn.
+
 ## [6.0.0] - 2026-12-08
 
 

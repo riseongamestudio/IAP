@@ -30,7 +30,7 @@ hai nút:
 
 Rời trang lúc còn báo vàng thì dev chọn **Apply product names** hoặc **Discard product edits**; nếu không có bản
 Revert thì chọn **Apply product names** hoặc **Keep product edits**. Apply khi rời trang chỉ ghi catalog. Dev cần
-refactor script thì quay lại trang, chọn Preview Refactor trước khi Apply. Recompile
+refactor script thì quay lại trang, chọn **Preview product usages → Refactor usages + names** trước khi **Apply product names**. Recompile
 vì việc khác giữ catalog ở trạng thái chờ.
 
 Dev nhận catalog qua pull/merge/import sẽ thấy cảnh báo pending và mở trang để chọn

@@ -188,6 +188,7 @@ namespace RiseOn.Iap {
         }
 
         private void Build() {
+            RiseOn.Utils.UIToolkitTheme.Apply(root, look.Dark);
             colors = look.Apple ? look.Dark ? appleDark : appleLight : look.Dark ? playDark : playLight;
             var screen = ScreenSize ?? new Vector2(Screen.width, Screen.height);
             wide = screen.x > screen.y;
