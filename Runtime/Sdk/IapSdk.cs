@@ -386,7 +386,8 @@ namespace RiseOn.Iap {
             }
 
             // The same order for every game: a transaction the record holds was given already, the content is saved before the record,
-            // and the record before the confirmation, so a crash anywhere loses nothing; one between the two saves gives it twice.
+            // and the record before the confirmation. The game's ledger, saved with the content by its granter, closes the crash window
+            // between those two saves; the pack's record still guards confirmation and redelivery after a completed grant.
             static async UniTaskVoid GrantAsync(PendingOrder pending) {
                 var transaction = pending.Info.TransactionID;
                 var requested   = Answers(pending);

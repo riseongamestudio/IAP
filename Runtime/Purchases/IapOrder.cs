@@ -3,7 +3,7 @@
 namespace RiseOn.Iap {
     /// <summary>
     /// A paid consumable for its product's <see cref="IIapGranter"/> to give.<br/>
-    /// The pack confirms it to the store once the grant returns, and keeps its <see cref="TransactionId"/> until the store has, so that one handed again after a crash or a failed confirmation is not given twice.
+    /// The pack confirms it to the store once the grant returns, and keeps its <see cref="TransactionId"/> until the store confirms it. The game can use this stable id in its own save ledger to make a grant exactly once when a delivery is repeated after a crash.
     /// </summary>
     public sealed class IapOrder {
         /// <summary>The catalog id; the store's own id when the catalog no longer has the product.</summary>
@@ -15,8 +15,8 @@ namespace RiseOn.Iap {
         internal IapProductType Type { get; }
         public int Quantity { get; }
 
-        /// <summary>The same for every delivery of one purchase: Google Play's purchase token, the App Store's transaction id.</summary>
-        internal string TransactionId { get; }
+        /// <summary>The same for every delivery of one purchase: Google Play's purchase token or the App Store's transaction id. The game should save it with the granted content and skip it when the ledger already holds it.</summary>
+        public string TransactionId { get; }
 
         /// <summary>The answer to the purchase the pack is running, rather than one the store returned on its own.</summary>
         public bool Requested { get; }

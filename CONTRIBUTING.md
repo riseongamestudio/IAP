@@ -1,14 +1,18 @@
-# Đóng góp vào IAP
+# Contributing to IAP
 
-Tác giả và reviewer đọc [luật RiseOn revision 1](https://github.com/riseongamestudio/upm/blob/f2dcb42dfeb35108ad7bb104513df4f76eb5b317/CONTRIBUTING.md). Người bảo trì pin launcher, lint và release tại cùng SHA `03ec0b0559f2f6798a8b960cd391ce519b5f9226`; chỉ cập nhật SHA và digest sau khi review diff tooling.
-
-Tác giả dùng Python 3.11+, gọi `python tools/riseon.py bootstrap`, rồi cài requirements ở đường dẫn lệnh trả về. Launcher kiểm SHA/digest trước khi chạy; người có clone UPM đúng revision có thể dùng `--tooling-root <clone-upm>`. Người tích hợp kiểm bootstrap từ bản chép mới không có cache và kiểm pin có trên remote trước khi nghiệm thu CI.
+Read the [RiseOn tooling rules](https://github.com/riseongamestudio/upm/blob/aaf247b2f062e299945a67000425bd593d700074/CONTRIBUTING.md)
+before changing the package. Use Python 3.11+ and the pinned launcher:
 
 ```text
-python tools/riseon.py check --all --worktree --repository riseongamestudio/IAP
-python tools/riseon.py check --all --ref HEAD --repository riseongamestudio/IAP
+python tools/riseon.py bootstrap
+python tools/riseon.py check --worktree --repository riseongamestudio/IAP
 ```
 
-Tác giả ghi hành vi và migration trong `[Unreleased]`, kiểm link, dependency, bytes C# BOM/CRLF/không newline cuối và giữ GUID hiện có. Reviewer kiểm log Unity không Odin và có Odin Editor/Android/iOS trên [sandbox mới](https://github.com/riseongamestudio/upm/blob/f2dcb42dfeb35108ad7bb104513df4f76eb5b317/docs/sandbox.md); người sửa UI/native bổ sung ảnh, thao tác hoặc build/thiết bị đúng mục tiêu. Lint không thay các phép kiểm này.
+Keep C# files in the repository's CRLF format, preserve existing Unity GUIDs and
+metadata, and record behavior and migration notes in `CHANGELOG.md`. Do not add
+secrets to the repository. Review a fresh Unity sandbox when changing runtime or
+Editor behavior; the validator does not replace compilation or Unity tests.
 
-Người phát hành làm theo [quy trình release](https://github.com/riseongamestudio/upm/blob/f2dcb42dfeb35108ad7bb104513df4f76eb5b317/docs/standards/release.md); commit code trước, kiểm closure dependency và dùng dry-run trước thao tác remote được chủ dự án cho phép. Workflow lint chỉ đọc repo, không nhận secret. Archive loại launcher, workflow và cấu hình tooling bằng export-ignore.
+Release work must use the documented RiseOn release workflow and a dry run before
+any remote operation. This repository's package is `com.riseon.iap` and its
+namespace is `RiseOn.Iap`.
