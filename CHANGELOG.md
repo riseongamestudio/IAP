@@ -6,6 +6,8 @@ All notable changes to `com.riseon.iap` are recorded here. The format follows
 
 ## [Unreleased]
 
+## [6.1.0] - 2026-12-12
+
 ### Added
 
 - `IapOrder.TransactionId` is a public get-only property. It is stable across
