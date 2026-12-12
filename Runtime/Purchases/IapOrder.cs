@@ -15,7 +15,7 @@ namespace RiseOn.Iap {
         internal IapProductType Type { get; }
         public int Quantity { get; }
 
-        /// <summary>The same for every delivery of one purchase: Google Play's purchase token or the App Store's transaction id. The game should save it with the granted content and skip it when the ledger already holds it.</summary>
+        /// <summary>The same for every delivery of one purchase: Google Play's purchase token or the App Store's transaction id. The game should save it with the granted content, and not give the content again when its ledger already holds it.</summary>
         public string TransactionId { get; }
 
         /// <summary>The answer to the purchase the pack is running, rather than one the store returned on its own.</summary>

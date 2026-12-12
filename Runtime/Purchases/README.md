@@ -25,10 +25,12 @@ public sealed class GemsGranter : IIapGranter {
 
     async UniTask IIapGranter.GrantAsync(IapOrder order) {
         await Save.WaitUntilLoadedAsync();
-        if (Save.GrantedTransactions.Contains(order.TransactionId)) return;
+        if (!Save.GrantedTransactions.Contains(order.TransactionId)) {
+            Save.Gems += gems * order.Quantity;
+            Save.GrantedTransactions.Add(order.TransactionId);
+        }
 
-        Save.Gems += gems * order.Quantity;
-        Save.GrantedTransactions.Add(order.TransactionId);
+        // Also for an id already held: an earlier write may have failed, leaving it in memory only.
         await Save.WriteAsync();
     }
 }
@@ -36,10 +38,13 @@ public sealed class GemsGranter : IIapGranter {
 
 The game owns `GrantedTransactions` and must save the content and
 `order.TransactionId` in **one save checkpoint**. On a later delivery, wait for
-that save to load; if the ledger already contains the id, return without giving
-the content. If it does not, update both the content and ledger, then return only
-after the one save completes. The transaction id is stable for every delivery of
-one purchase: it is the Google Play purchase token or the App Store transaction id.
+that save to load; if the ledger already contains the id, do not give the content
+again. If it does not, update both the content and ledger. In both cases return only
+after a save that holds them has reached storage: when an earlier save failed, the
+id is in memory but not on disk, and returning early would confirm a purchase whose
+content is lost at the next launch. `WriteAsync` must throw when the write fails.
+The transaction id is stable for every delivery of one purchase: it is the Google
+Play purchase token or the App Store transaction id.
 
 This game-side ledger closes the crash window between saving content and the
 pack's confirmation record. The pack still owns `GrantRecord`: after the granter

@@ -6,6 +6,12 @@ All notable changes to `com.riseon.iap` are recorded here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- The granter guide writes the save again for a transaction the ledger already
+  holds. The previous example returned early, so after a failed write in the same
+  session the purchase was confirmed while its content existed only in memory.
+
 ## [6.1.0] - 2026-12-12
 
 ### Added
