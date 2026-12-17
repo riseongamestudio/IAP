@@ -1,10 +1,16 @@
-# Changelog
+﻿# Changelog
 
 All notable changes to `com.riseon.iap` are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+
+## [8.0.0] - 2026-12-18
+
+### Changed
+
+- Raise the minimum Unity Editor to 6000.7.0f1 and migrate Core and Bootstrap to the current major wave.
 
 ## [7.0.0] - 2026-12-17
 
