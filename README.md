@@ -53,7 +53,7 @@ add the package:
     }
   ],
   "dependencies": {
-    "com.riseon.iap": "7.0.0"
+    "com.riseon.iap": "8.0.0"
   }
 }
 ```
