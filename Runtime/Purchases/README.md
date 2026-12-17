@@ -70,5 +70,20 @@ var ownsNoAds = IapSdk.Owns(IapProductId.NoAds);
 `IapSdk.Granted` after a granter saves and `IapSdk.Purchased` after the store
 confirms the transaction.
 
+Subscribe to `IapSdk.Deferred` before calling `PurchaseAsync`. It reports the
+matching request before that call returns `Deferred`; it does not grant content,
+confirm payment or report revenue. The store may supply an empty TransactionId.
+When present, save the actual `IapOrder.TransactionId` privately and match it
+against `IapPurchase.TransactionId` on `Purchased`, including after an app
+restart. Google reporting `OrderId` is a separate value and cannot replace this
+transaction identity. Unsubscribe when the listener is disposed.
+
+A later callback carrying a known earlier deferred transaction in the same
+session cannot complete a newer request for the same product. Approval of the
+older transaction still follows normal grant and confirmation handling. Missing
+IDs and unknown transactions from a previous session cannot be reliably assigned
+to a particular purchase invocation by this session guard. Keep transaction IDs
+and tokens out of logs and analytics; order and purchase formatting omit them.
+
 App Store integrations should expose a Restore button that calls
 `IapSdk.RestoreAsync()`.

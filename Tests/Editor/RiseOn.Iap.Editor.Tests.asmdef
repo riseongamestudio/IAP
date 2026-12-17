@@ -2,10 +2,12 @@
   "name": "RiseOn.Iap.Editor.Tests",
   "references": [
     "RiseOn.Iap",
-    "RiseOn.Bootstrapper",
+    "RiseOn.Bootstrap",
     "UniTask",
-    "RiseOn.Utils.TestSupport",
-    "Unity.Purchasing"
+    "RiseOn.Core.TestSupport",
+    "Unity.Purchasing",
+    "RiseOn.Iap.Editor",
+    "RiseOn.Core.Editor"
   ],
   "includePlatforms": [
     "Editor"
@@ -18,5 +20,14 @@
     "UNITY_INCLUDE_TESTS"
   ],
   "autoReferenced": false,
-  "rootNamespace": "RiseOn.Iap.Editor.Tests"
+  "rootNamespace": "RiseOn.Iap.Editor.Tests",
+  "overrideReferences": true,
+  "precompiledReferences": [
+    "nunit.framework.dll",
+    "Sirenix.OdinInspector.Attributes.dll",
+    "Sirenix.OdinInspector.Editor.dll",
+    "Sirenix.Utilities.Editor.dll",
+    "Sirenix.Utilities.dll",
+    "Newtonsoft.Json.dll"
+  ]
 }

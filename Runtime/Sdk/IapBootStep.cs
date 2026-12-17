@@ -1,7 +1,7 @@
 ﻿using System;
 using System.Threading;
 using System.Threading.Tasks;
-using RiseOn.Bootstrapper;
+using RiseOn.Bootstrap;
 using UnityEngine;
 
 namespace RiseOn.Iap {

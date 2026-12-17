@@ -6,7 +6,31 @@ All notable changes to `com.riseon.iap` are recorded here. The format follows
 
 ## [Unreleased]
 
+## [7.0.0] - 2026-12-17
+
+### Added
+
+- Localized `IapProduct.Description`, the matching-request `IapSdk.Deferred`
+  event, and private `IapPurchase.TransactionId` correlation across deferral and
+  later confirmation. Google reporting `OrderId` remains separate.
+
+### Changed
+
+- Migration for `com.riseon.iap@7.0.0`: the package ID remains `com.riseon.iap`. Use namespace `RiseOn.Iap` and `IapSdk`. Update assembly references and singular RiseOn settings/resource paths together. No compatibility aliases are provided.
+
+
 ### Fixed
+
+- A callback carrying a known earlier deferred transaction cannot settle a newer
+  same-product request in the current session. Later approval still grants and
+  confirms the older transaction normally; empty or unknown prior-session IDs
+  are not assigned an invocation identity.
+- Regression tests cover normalized catalog IDs and Apple prefixes, embedded
+  whitespace rejection, and the normalized 100-character Apple ID boundary.
+
+- A `DuplicateTransaction` confirmation keeps the transaction terminal in the
+  current session, preventing a repeated pending delivery from granting again
+  or sending another confirmation. It does not emit local purchase revenue.
 
 - The granter guide writes the save again for a transaction the ledger already
   holds. The previous example returned early, so after a failed write in the same

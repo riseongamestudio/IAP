@@ -4,7 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using System.Text.RegularExpressions;
-using RiseOn.Utils.Editor;
+using RiseOn.Core.Editor;
 using UnityEditor;
 using UnityEngine;
 
@@ -39,34 +39,45 @@ namespace RiseOn.Iap.Editor {
         /// Products that make the same member, one id listed twice or ids that differ only in case or separators, or that share a number, each with the id to edit: the later one's.
         /// </summary>
         internal static IEnumerable<SettingsIssue> Issues(IapSettings settings) {
-            var productIds = settings.Products.Select(entry => entry.Id).ToList();
-            foreach (var id in productIds.Distinct()) {
+            foreach (var issue in Diagnostics(settings, includeKeys: false))
+                yield return new SettingsIssue(issue.Target, issue.Blocking, issue.Message, fieldAsset: settings, fieldPath: issue.FieldPath);
+        }
+
+        internal static IEnumerable<IapSetupDiagnostic> Diagnostics(IapSettings settings, bool includeKeys = true) {
+            var seenIds = new HashSet<string>(StringComparer.Ordinal);
+            for (var index = 0; index < settings.Products.Count; index++) {
+                var id = settings.Products[index].Id;
+                if (!seenIds.Add(id)) continue;
                 // The first product with the id, for Edit.
-                var field = $"{nameof(IapSettings.products)}.Array.data[{productIds.IndexOf(id)}].{nameof(IapSettings.Entry.id)}";
+                var field = $"{nameof(IapSettings.products)}.Array.data[{index}].{nameof(IapSettings.Entry.id)}";
                 if (id.Length == 0) {
-                    yield return new SettingsIssue(BuildTarget.NoTarget, true, "A product has no id.", fieldAsset: settings, fieldPath: field);
+                    yield return new IapSetupDiagnostic("product.id-missing", "A product has no id.", BuildTarget.NoTarget, true, "A product has no id.", fieldPath: field, key: includeKeys ? IapSetupDiagnostic.IdKey(index) : null);
                 } else if (!productIdPattern.IsMatch(id) || id.StartsWith("android.test")) {
-                    yield return new SettingsIssue(BuildTarget.NoTarget, true, $"Product {id}: Google Play takes 1 to 40 lower-case letters, digits, '_' and '.', starting with a letter or digit, and reserves android.test.",
-                                                   fieldAsset: settings, fieldPath: field);
+                    yield return new IapSetupDiagnostic("product.id-invalid", "A product id violates Google Play naming rules.", BuildTarget.NoTarget, true, $"Product {id}: Google Play takes 1 to 40 lower-case letters, digits, '_' and '.', starting with a letter or digit, and reserves android.test.",
+                                                   fieldPath: field, key: includeKeys ? IapSetupDiagnostic.IdKey(index) : null);
 
                 }
             }
 
             var products = settings.Products.Select((entry, index) => (entry, index)).ToList();
+            // The edit target follows the current row, while the public ID counts groups per rule.
+            // Neither a private store ID nor the last occurrence's position identifies a collision.
+            var memberOrdinal = 0;
+            var numberOrdinal = 0;
             foreach (var group in products.Where(product => product.entry.Id.Length > 0).GroupBy(product => Member(product.entry.Id)).Where(group => group.Count() > 1)) {
                 var ids = group.Select(product => product.entry.Id).Distinct().ToList();
-                yield return Issue(settings, ids.Count == 1 ? $"Product {ids[0]} is listed more than once." : $"Products {string.Join(", ", ids)} all become {nameof(IapProductId)}.{group.Key}; rename one.", group.Last().index);
+                yield return Issue(settings, "product.member-collision", "Multiple products generate the same C# enum member.", ids.Count == 1 ? $"Product {ids[0]} is listed more than once." : $"Products {string.Join(", ", ids)} all become {nameof(IapProductId)}.{group.Key}; rename one.", group.Last().index, includeKeys ? IapSetupDiagnostic.GroupKey(++memberOrdinal) : null);
             }
 
             // NewNumber never repeats a number of the list it adds to, so only two branches meet here, under one in a
             // hundred thousand for 200 products. Each number may be saved in enum fields on its branch, so only a
             // person can tell which product keeps it.
             foreach (var group in products.Where(product => product.entry.Number > 0).GroupBy(product => product.entry.Number).Where(group => group.Count() > 1)) {
-                yield return Issue(settings, $"Products {string.Join(", ", group.Select(product => product.entry.Id))} share the number {group.Key}. Remove the one serialized enum fields do not mean and add it again for a new number.", group.Last().index);
+                yield return Issue(settings, "product.number-collision", "Multiple products share a serialized product number.", $"Products {string.Join(", ", group.Select(product => product.entry.Id))} share the number {group.Key}. Remove the one serialized enum fields do not mean and add it again for a new number.", group.Last().index, includeKeys ? IapSetupDiagnostic.GroupKey(++numberOrdinal) : null);
             }
 
-            static SettingsIssue Issue(IapSettings settings, string message, int index) {
-                return new SettingsIssue(BuildTarget.NoTarget, true, message, fieldAsset: settings, fieldPath: $"{nameof(IapSettings.products)}.Array.data[{index}].{nameof(IapSettings.Entry.id)}");
+            static IapSetupDiagnostic Issue(IapSettings settings, string rule, string safeMessage, string message, int index, string key) {
+                return new IapSetupDiagnostic(rule, safeMessage, BuildTarget.NoTarget, true, message, key: key, fieldPath: $"{nameof(IapSettings.products)}.Array.data[{index}].{nameof(IapSettings.Entry.id)}");
             }
         }
 
@@ -78,10 +89,30 @@ namespace RiseOn.Iap.Editor {
 
         internal static bool CanApply(IapSettings settings) => !Issues(settings).Any();
 
+        // A single synchronous page read. Actions and build checks keep their fresh existing gates.
+        internal sealed class PageState {
+            internal bool Pending, CanApply;
+            internal string RevertProblem, Revision;
+            internal List<(string From, string To)> Renames;
+        }
+        // Only Draw supplies validation from this same synchronous read. Actions use fresh gates.
+        internal static PageState ReadPage(IapSettings settings, bool? canApply = null) {
+            var file = FileText();
+            var text = Text(settings);
+            var result = new PageState { CanApply = canApply ?? CanApply(settings), RevertProblem = RevertProblemForFile(file) };
+            result.Pending = file != text || !result.CanApply || result.RevertProblem == null && SnapshotForText(settings, text) != LoadAppliedJson();
+            if (result.Pending) {
+                result.Renames = RenamesFromFile(settings, file);
+                if (result.CanApply && result.Renames.Count > 0) result.Revision = file + "\0" + JsonUtility.ToJson(settings);
+            }
+            return result;
+        }
+
         /// <summary>The members whose name changed since the file was written, by number, as code names them.</summary>
-        internal static List<(string From, string To)> Renames(IapSettings settings) {
+        internal static List<(string From, string To)> Renames(IapSettings settings) => RenamesFromFile(settings, FileText());
+        private static List<(string From, string To)> RenamesFromFile(IapSettings settings, string file) {
             var written = new Dictionary<int, string>();
-            foreach (var line in FileText().Split('\n')) {
+            foreach (var line in file.Split('\n')) {
                 var parts = line.Split(' ');
                 if (parts.Length == 2 && int.TryParse(parts[0], out var number)) written[number] = parts[1].Trim();
             }
@@ -148,6 +179,12 @@ namespace RiseOn.Iap.Editor {
             if (last.file != FileText()) return "Revert is off.\nThe products file changed elsewhere (a pull, a merge) after this machine last wrote it.";
             return null;
         }
+        private static string RevertProblemForFile(string file) {
+            var last = LoadApplied();
+            if (last == null) return "Revert is off.\nThis machine kept no products from the last time they matched the products file.";
+            if (last.file != file) return "Revert is off.\nThe products file changed elsewhere (a pull, a merge) after this machine last wrote it.";
+            return null;
+        }
 
         /// <summary>Takes the products back to when the file last matched them, with undo; check <see cref="RevertProblem"/> first.</summary>
         internal static void Revert(IapSettings settings) {
@@ -159,8 +196,9 @@ namespace RiseOn.Iap.Editor {
             AssetDatabase.SaveAssetIfDirty(settings);
         }
 
-        private static string Snapshot(IapSettings settings) {
-            return JsonUtility.ToJson(new Applied { file = Text(settings), products = settings.EditableProducts });
+        private static string Snapshot(IapSettings settings) => SnapshotForText(settings, Text(settings));
+        private static string SnapshotForText(IapSettings settings, string text) {
+            return JsonUtility.ToJson(new Applied { file = text, products = settings.EditableProducts });
         }
 
         private static string FileText() {

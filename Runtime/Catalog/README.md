@@ -3,8 +3,17 @@
 ## Project settings
 
 Open **RiseOn > IAP** or **Edit > Project Settings > RiseOn > IAP**. The page stores
-settings at `Assets/RiseOn/IAP/Resources/RiseOnIapSettings.asset` and writes the
-generated product enum under `Assets/RiseOn/IAP/Generated/`.
+settings at `Assets/RiseOn/IAP/Resources/RiseOnIapSettings.asset`. Apply writes
+`Assets/RiseOn/IAP/Generated/Products.RiseOnIapGenerator.additionalfile`; the
+packaged source generator compiles `IapProductId` into `RiseOn.Iap` without
+writing a generated C# file to the project.
+
+Product IDs and the Apple prefix trim surrounding whitespace before validation
+and store-ID construction. Empty normalized product IDs remain invalid; embedded
+whitespace remains invalid. Product IDs contain 1-40 lowercase letters, digits,
+underscores or dots and start with a letter or digit. On iOS, the normalized
+prefix plus product ID must fit within 100 characters. Validation does not
+rewrite the serialized authoring text.
 
 | Setting | Purpose |
 |---|---|

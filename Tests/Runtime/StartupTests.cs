@@ -6,7 +6,8 @@ using System.Linq;
 using System.Reflection;
 using System.Threading.Tasks;
 using NUnit.Framework;
-using RiseOn.Bootstrapper;
+using Cysharp.Threading.Tasks;
+using RiseOn.Bootstrap;
 using UnityEngine;
 using UnityEngine.Purchasing;
 using UnityEngine.Purchasing.Extension;
@@ -163,6 +164,442 @@ namespace RiseOn.Iap.Tests {
             }
         }
 
+        [Test] public void UnavailableDescriptionIsEmpty() {
+            Assert.That(new IapProduct("missing", IapProductType.Consumable, null).Description, Is.Empty);
+        }
+
+        [Test] public void OrderAndPurchaseFormattingNeverDisclosePrivateTransactionIdentity() {
+            const string token = "private-store-token";
+            var order = new IapOrder(new DeferredOrder(new Cart(new List<CartItem>()), new StoreInfo { TransactionID = token }), (IapProductId)1206, "startup_probe", IapProductType.NonConsumable, 1, true);
+            Assert.That(order.TransactionId, Is.EqualTo(token), "The public correlation contract must retain the actual id.");
+            Assert.That(order.ToString(), Does.Not.Contain(token));
+            var purchase = new IapPurchase("startup_probe", 1, 1.99m, "USD", token, token);
+            Assert.That(purchase.OrderId, Is.EqualTo(token), "Apple's reporting id can also be the transaction id.");
+            Assert.That(purchase.TransactionId, Is.EqualTo(token));
+            Assert.That(purchase.ToString(), Does.Not.Contain(token));
+        }
+
+        [UnityTest] public IEnumerator DeferredRequestReportsStoreMetadataAndTransactionBeforeReturning() {
+            var run = CheckDeferred();
+            while (!run.IsCompleted) yield return null;
+            run.GetAwaiter().GetResult();
+
+            static async Task CheckDeferred() {
+                var native = new TestStore();
+                UnityIAPServices.AddNewCustomStore(native);
+                UnityIAPServices.StoreController(IapFakeStore.Name);
+                Assert.That((await IapSdk.Boot.ExecuteAsync(null, default)).Outcome, Is.EqualTo(BootOutcome.Succeeded));
+                await IapSdk.WaitUntilReadyAsync();
+                const IapProductId id = (IapProductId)1206;
+                var product = IapSdk.Product(id);
+                Assert.That(product.Description, Is.EqualTo("Localized probe"));
+                Assert.That(product.Title, Is.EqualTo("Probe"));
+                Assert.That(product.Price, Is.EqualTo("$1.99"));
+                var events = new List<string>();
+                IapOrder observed = default;
+                IapSdk.Deferred += order => { observed = order; events.Add("deferred"); };
+                IapSdk.Purchased += _ => events.Add("purchased");
+                IapSdk.Granted += _ => events.Add("granted");
+                IapSdk.OwnershipChanged += (_, _) => events.Add("owned");
+                var purchase = IapSdk.PurchaseAsync(id);
+                Assert.That(IapSdk.IsPurchasing, Is.True);
+                native.Defer("probe-transaction");
+                Assert.That(await purchase, Is.EqualTo(IapResult.Deferred));
+                events.Add("returned");
+                native.Defer("probe-transaction");
+                Assert.That(events, Is.EqualTo(new[] { "deferred", "returned" }));
+                Assert.That(observed.Requested, Is.True);
+                Assert.That(observed.Product, Is.EqualTo(id));
+                Assert.That(observed.ProductId, Is.EqualTo("startup_probe"));
+                Assert.That(observed.TransactionId, Is.EqualTo("probe-transaction"));
+                Assert.That(observed.Quantity, Is.EqualTo(1));
+                Assert.That(IapSdk.IsPurchasing || IapSdk.Owns(id), Is.False);
+                var second = IapSdk.PurchaseAsync(id);
+                native.Defer("");
+                Assert.That(await second, Is.EqualTo(IapResult.Deferred));
+                Assert.That(observed.TransactionId, Is.Empty);
+                Assert.That(events, Is.EqualTo(new[] { "deferred", "returned", "deferred" }));
+                IapSdk.ResetStatics();
+                Assert.That(typeof(IapSdk).GetField("Deferred", Flags).GetValue(null), Is.Null);
+            }
+        }
+
+        [UnityTest] public IEnumerator DeferredAttributionSurvivesStoreRestartWithDistinctReportingId() {
+            var run = CheckRestart();
+            while (!run.IsCompleted) yield return null;
+            run.GetAwaiter().GetResult();
+
+            static async Task CheckRestart() {
+                var first = new TestStore();
+                UnityIAPServices.AddNewCustomStore(first);
+                UnityIAPServices.StoreController(IapFakeStore.Name);
+                await IapSdk.Boot.ExecuteAsync(null, default);
+                await IapSdk.WaitUntilReadyAsync();
+                string saved = null;
+                IapSdk.Deferred += order => saved = order.TransactionId;
+                var purchase = IapSdk.PurchaseAsync((IapProductId)1206);
+                first.Defer("test-store-token");
+                Assert.That(await purchase, Is.EqualTo(IapResult.Deferred));
+                Assert.That(saved, Is.EqualTo("test-store-token"));
+                IapSdk.ResetStatics();
+                ResetStoreServices();
+                var next = new TestStore { holdConfirmation = true };
+                UnityIAPServices.AddNewCustomStore(next);
+                UnityIAPServices.StoreController(IapFakeStore.Name);
+                var confirmations = new List<IapPurchase>();
+                IapSdk.Purchased += confirmations.Add;
+                await IapSdk.Boot.ExecuteAsync(null, default);
+                await IapSdk.WaitUntilReadyAsync();
+                next.Approve(first);
+                Assert.That(confirmations, Is.Empty, "Approval and sending confirmation are not a confirmed purchase.");
+                next.Confirm();
+                next.Confirm();
+                next.Approve(first);
+                Assert.That(next.confirmationRequests, Is.EqualTo(1), "A repeated live delivery must not be confirmed again after success.");
+                Assert.That(confirmations.Count, Is.EqualTo(1));
+                Assert.That(confirmations[0].TransactionId, Is.EqualTo(saved));
+                Assert.That(confirmations[0].OrderId, Is.EqualTo("GPA.test-report"));
+                Assert.That(confirmations[0].ToString(), Does.Not.Contain(saved));
+                Assert.That(IapSdk.Owns((IapProductId)1206), Is.True);
+            }
+        }
+
+        [Test] public void ProviderAndSubscriberDiagnosticsDoNotLogPrivateFailureText() {
+            const string secret = "private-purchase-token-and-receipt";
+            var logs = new List<string>();
+            void Capture(string text, string trace, LogType type) { logs.Add(text + trace); }
+            Application.logMessageReceived += Capture;
+            try {
+                LogAssert.Expect(LogType.Warning, "IapSdk: store disconnected; the SDK reconnection policy handles retryable failures.");
+                typeof(IapSdk).GetMethod("OnStoreDisconnected", Flags).Invoke(null, new object[] { new StoreConnectionFailureDescription(secret, true) });
+                IapSdk.Changed += () => throw new InvalidOperationException(secret);
+                LogAssert.Expect(LogType.Error, "IapSdk: callback failed (InvalidOperationException); inspect the callback implementation and persisted grant ledger.");
+                typeof(IapSdk).GetMethod("RaiseChanged", Flags).Invoke(null, null);
+                Assert.That(logs.Count, Is.EqualTo(2));
+                Assert.That(string.Join("\n", logs), Does.Not.Contain(secret));
+            } finally { Application.logMessageReceived -= Capture; }
+        }
+
+        [UnityTest] public IEnumerator DelayedConsumableGrantCannotMutateOrConfirmTheNextSession() {
+            const string key = "RiseOn.Iap.GrantedTransactions";
+            var existed = PlayerPrefs.HasKey(key);
+            var previous = PlayerPrefs.GetString(key, "");
+            try {
+                foreach (var oldFails in new[] { false, true }) {
+                    var task = Check(oldFails);
+                    while (!task.IsCompleted) yield return null;
+                    task.GetAwaiter().GetResult();
+                }
+            } finally {
+                if (existed) PlayerPrefs.SetString(key, previous); else PlayerPrefs.DeleteKey(key);
+                PlayerPrefs.Save();
+            }
+
+            async Task Check(bool oldFails) {
+                IapSdk.ResetStatics();
+                ResetStoreServices();
+                PlayerPrefs.DeleteKey(key);
+                var oldGrant = new HeldGranter();
+                SetGranter(oldGrant);
+                var oldStore = new TestStore();
+                UnityIAPServices.AddNewCustomStore(oldStore);
+                UnityIAPServices.StoreController(IapFakeStore.Name);
+                await IapSdk.Boot.ExecuteAsync(null, default);
+                await IapSdk.WaitUntilReadyAsync();
+                oldGrant = (HeldGranter)((IapSettings)typeof(IapSdk).GetField("settings", Flags).GetValue(null)).Products[0].Granter;
+                var oldPurchase = IapSdk.PurchaseAsync((IapProductId)1206);
+                oldStore.Approve(oldStore);
+                Assert.That(oldGrant.calls, Is.EqualTo(1));
+
+                IapSdk.ResetStatics();
+                ResetStoreServices();
+                var nextGrant = new HeldGranter();
+                SetGranter(nextGrant);
+                var nextStore = new TestStore();
+                UnityIAPServices.AddNewCustomStore(nextStore);
+                UnityIAPServices.StoreController(IapFakeStore.Name);
+                var events = 0;
+                IapSdk.Purchased += _ => events++;
+                await IapSdk.Boot.ExecuteAsync(null, default);
+                await IapSdk.WaitUntilReadyAsync();
+                nextGrant = (HeldGranter)((IapSettings)typeof(IapSdk).GetField("settings", Flags).GetValue(null)).Products[0].Granter;
+                var nextPurchase = IapSdk.PurchaseAsync((IapProductId)1206);
+                nextStore.Approve(nextStore); // Same token: old completion must not touch the new handling entry.
+                Assert.That(nextGrant.calls, Is.EqualTo(1));
+                if (oldFails) oldGrant.source.TrySetException(new InvalidOperationException("ended-session-private-token"));
+                else oldGrant.source.TrySetResult();
+                await Task.Yield();
+                Assert.That(oldStore.confirmationRequests, Is.Zero);
+                Assert.That(nextStore.confirmationRequests, Is.Zero);
+                Assert.That(IapSdk.IsPurchasing, Is.True);
+                Assert.That(PlayerPrefs.GetString(key, ""), Is.Empty);
+                nextStore.Approve(nextStore);
+                Assert.That(nextGrant.calls, Is.EqualTo(1), "The old failed grant must not remove the next session's handling entry.");
+                nextGrant.source.TrySetResult();
+                Assert.That(await nextPurchase, Is.EqualTo(IapResult.Purchased));
+                Assert.That(events, Is.EqualTo(1));
+                Assert.That(nextStore.confirmationRequests, Is.EqualTo(1));
+            }
+
+            void SetGranter(IIapGranter granter) {
+                fixture.EditableProducts.Clear();
+                var entry = new IapSettings.Entry(1206, "startup_probe", IapProductType.Consumable, 1.99f);
+                entry.granter = granter;
+                fixture.EditableProducts.Add(entry);
+            }
+        }
+
+
+        [UnityTest] public IEnumerator ResetCancelsAnAwaitingConsumablePurchase() {
+            var task = Check();
+            while (!task.IsCompleted) yield return null;
+            task.GetAwaiter().GetResult();
+
+            async Task Check() {
+                var granter = new HeldGranter();
+                fixture.EditableProducts.Clear();
+                var entry = new IapSettings.Entry(1206, "startup_probe", IapProductType.Consumable, 1.99f);
+                entry.granter = granter;
+                fixture.EditableProducts.Add(entry);
+                var native = new TestStore();
+                UnityIAPServices.AddNewCustomStore(native);
+                UnityIAPServices.StoreController(IapFakeStore.Name);
+                await IapSdk.Boot.ExecuteAsync(null, default);
+                await IapSdk.WaitUntilReadyAsync();
+                granter = (HeldGranter)((IapSettings)typeof(IapSdk).GetField("settings", Flags).GetValue(null)).Products[0].Granter;
+                var purchase = IapSdk.PurchaseAsync((IapProductId)1206);
+                native.Approve(native);
+                Assert.That(granter.calls, Is.EqualTo(1));
+                IapSdk.ResetStatics();
+                Assert.That(purchase.Status, Is.EqualTo(UniTaskStatus.Canceled));
+                try { await purchase; Assert.Fail("An ended session must cancel its purchase."); }
+                catch (OperationCanceledException) { }
+                granter.source.TrySetResult();
+                Assert.That(native.confirmationRequests, Is.Zero);
+            }
+        }
+
+        [UnityTest] public IEnumerator NonConsumableCallbacksCannotCompleteTheNextSessionPurchase() {
+            foreach (var callback in new[] { "Purchased", "OwnershipChanged", "Changed" }) {
+                var task = Check(callback);
+                while (!task.IsCompleted) yield return null;
+                task.GetAwaiter().GetResult();
+            }
+
+            async Task Check(string callback) {
+                IapSdk.ResetStatics();
+                ResetStoreServices();
+                var native = new TestStore { holdConfirmation = callback != "Purchased" };
+                UnityIAPServices.AddNewCustomStore(native);
+                UnityIAPServices.StoreController(IapFakeStore.Name);
+                await IapSdk.Boot.ExecuteAsync(null, default);
+                await IapSdk.WaitUntilReadyAsync();
+                var purchase = IapSdk.PurchaseAsync((IapProductId)1206);
+                UniTask<IapResult> nextPurchase = default;
+                TestStore next = null;
+                void ResetAndStart() {
+                    IapSdk.ResetStatics();
+                    ResetStoreServices();
+                    next = new TestStore();
+                    UnityIAPServices.AddNewCustomStore(next);
+                    UnityIAPServices.StoreController(IapFakeStore.Name);
+                    var boot = IapSdk.Boot.ExecuteAsync(null, default);
+                    Assert.That(boot.IsCompleted, Is.True, "Test store callbacks must be synchronous for this regression.");
+                    Assert.That(boot.GetAwaiter().GetResult().Outcome, Is.EqualTo(BootOutcome.Succeeded));
+                    Assert.That(IapSdk.IsReady, Is.True);
+                    nextPurchase = IapSdk.PurchaseAsync((IapProductId)1206);
+                }
+                if (callback == "Purchased") IapSdk.Purchased += _ => ResetAndStart();
+                else if (callback == "OwnershipChanged") IapSdk.OwnershipChanged += (_, _) => ResetAndStart();
+                else IapSdk.Changed += ResetAndStart;
+                native.Approve(native);
+                Assert.That(next, Is.Not.Null);
+                Assert.That(nextPurchase.Status, Is.EqualTo(UniTaskStatus.Pending));
+                Assert.That(IapSdk.IsPurchasing, Is.True);
+                Assert.That(IapSdk.Owns((IapProductId)1206), Is.False);
+                Assert.That(purchase.Status, Is.EqualTo(UniTaskStatus.Canceled));
+                try { await purchase; Assert.Fail("The original purchase belongs to the ended session."); }
+                catch (OperationCanceledException) { }
+                next.Defer("next-session");
+                Assert.That(await nextPurchase, Is.EqualTo(IapResult.Deferred));
+            }
+        }
+
+        [UnityTest] public IEnumerator EarlierDeferredTransactionCannotAnswerANewRequestForTheSameProduct() {
+            const string key = "RiseOn.Iap.GrantedTransactions";
+            var existed = PlayerPrefs.HasKey(key);
+            var previous = PlayerPrefs.GetString(key, "");
+            try {
+                foreach (var callback in new[] { "Deferred", "Pending", "Failed" }) {
+                    PlayerPrefs.DeleteKey(key);
+                    var task = Check(callback);
+                    while (!task.IsCompleted) yield return null;
+                    task.GetAwaiter().GetResult();
+                }
+            } finally {
+                if (existed) PlayerPrefs.SetString(key, previous); else PlayerPrefs.DeleteKey(key);
+                PlayerPrefs.Save();
+            }
+
+            async Task Check(string callback) {
+                IapSdk.ResetStatics();
+                ResetStoreServices();
+                fixture.EditableProducts.Clear();
+                var entry = new IapSettings.Entry(1206, "startup_probe", IapProductType.Consumable, 1.99f);
+                entry.granter = new HeldGranter();
+                fixture.EditableProducts.Add(entry);
+                var native = new TestStore { holdConfirmation = true };
+                UnityIAPServices.AddNewCustomStore(native);
+                UnityIAPServices.StoreController(IapFakeStore.Name);
+                await IapSdk.Boot.ExecuteAsync(null, default);
+                await IapSdk.WaitUntilReadyAsync();
+                var granter = (HeldGranter)((IapSettings)typeof(IapSdk).GetField("settings", Flags).GetValue(null)).Products[0].Granter;
+                var first = IapSdk.PurchaseAsync((IapProductId)1206);
+                native.Defer("earlier-deferred-token");
+                Assert.That(await first, Is.EqualTo(IapResult.Deferred));
+                var second = IapSdk.PurchaseAsync((IapProductId)1206);
+                var deferredEvents = 0;
+                bool? requested = null;
+                IapSdk.Deferred += _ => deferredEvents++;
+                IapSdk.Granted += order => requested = order.Requested;
+                if (callback == "Deferred") native.Defer("earlier-deferred-token");
+                else if (callback == "Failed") native.Decline("earlier-deferred-token");
+                else {
+                    native.Approve(native, "earlier-deferred-token");
+                    granter.source.TrySetResult();
+                    native.Confirm();
+                    Assert.That(requested, Is.False, "Approval of the earlier deferral is not the new request's answer.");
+                }
+                Assert.That(second.Status, Is.EqualTo(UniTaskStatus.Pending), callback);
+                Assert.That(deferredEvents, Is.Zero);
+                native.Approve(native, "new-request-token");
+                granter.source.TrySetResult();
+                Assert.That(await second, Is.EqualTo(IapResult.Purchased));
+                native.Confirm();
+            }
+        }
+
+        [UnityTest] public IEnumerator DuplicateTransactionConfirmationDoesNotRegrantOrReportRevenue() {
+            const string key = "RiseOn.Iap.GrantedTransactions";
+            var existed = PlayerPrefs.HasKey(key);
+            var previous = PlayerPrefs.GetString(key, "");
+            try {
+                PlayerPrefs.DeleteKey(key);
+                var task = Check();
+                while (!task.IsCompleted) yield return null;
+                task.GetAwaiter().GetResult();
+            } finally {
+                if (existed) PlayerPrefs.SetString(key, previous); else PlayerPrefs.DeleteKey(key);
+                PlayerPrefs.Save();
+            }
+
+            async Task Check() {
+                fixture.EditableProducts.Clear();
+                var entry = new IapSettings.Entry(1206, "startup_probe", IapProductType.Consumable, 1.99f);
+                entry.granter = new HeldGranter();
+                fixture.EditableProducts.Add(entry);
+                var native = new TestStore { holdConfirmation = true };
+                UnityIAPServices.AddNewCustomStore(native);
+                UnityIAPServices.StoreController(IapFakeStore.Name);
+                await IapSdk.Boot.ExecuteAsync(null, default);
+                await IapSdk.WaitUntilReadyAsync();
+                var granter = (HeldGranter)((IapSettings)typeof(IapSdk).GetField("settings", Flags).GetValue(null)).Products[0].Granter;
+                var revenue = 0;
+                IapSdk.Purchased += _ => revenue++;
+                var purchase = IapSdk.PurchaseAsync((IapProductId)1206);
+                native.Approve(native);
+                granter.source.TrySetResult();
+                Assert.That(await purchase, Is.EqualTo(IapResult.Purchased));
+                native.ConfirmDuplicate();
+                Assert.That(PlayerPrefs.GetString(key, ""), Is.Empty);
+                native.Approve(native);
+                native.ConfirmDuplicate();
+                Assert.That(granter.calls, Is.EqualTo(1), "An acknowledged duplicate must remain terminal for this session.");
+                Assert.That(native.confirmationRequests, Is.EqualTo(1));
+                Assert.That(revenue, Is.Zero, "An acknowledgment elsewhere is not a new local purchase.");
+            }
+        }
+
+        [UnityTest] public IEnumerator ConfirmationListenerResetCannotRemoveTheNextGrantRecord() {
+            const string key = "RiseOn.Iap.GrantedTransactions";
+            var existed = PlayerPrefs.HasKey(key);
+            var previous = PlayerPrefs.GetString(key, "");
+            try {
+                PlayerPrefs.DeleteKey(key);
+                var task = Check();
+                while (!task.IsCompleted) yield return null;
+                task.GetAwaiter().GetResult();
+            } finally {
+                if (existed) PlayerPrefs.SetString(key, previous); else PlayerPrefs.DeleteKey(key);
+                PlayerPrefs.Save();
+            }
+
+            async Task Check() {
+                void SetGranter() {
+                    fixture.EditableProducts.Clear();
+                    var entry = new IapSettings.Entry(1206, "startup_probe", IapProductType.Consumable, 1.99f);
+                    entry.granter = new HeldGranter();
+                    fixture.EditableProducts.Add(entry);
+                }
+                HeldGranter CurrentGranter() => (HeldGranter)((IapSettings)typeof(IapSdk).GetField("settings", Flags).GetValue(null)).Products[0].Granter;
+                SetGranter();
+                var native = new TestStore();
+                UnityIAPServices.AddNewCustomStore(native);
+                UnityIAPServices.StoreController(IapFakeStore.Name);
+                await IapSdk.Boot.ExecuteAsync(null, default);
+                await IapSdk.WaitUntilReadyAsync();
+                var oldGranter = CurrentGranter();
+                var purchase = IapSdk.PurchaseAsync((IapProductId)1206);
+                UniTask<IapResult> nextPurchase = default;
+                TestStore next = null;
+                IapSdk.Purchased += _ => {
+                    IapSdk.ResetStatics();
+                    ResetStoreServices();
+                    SetGranter();
+                    next = new TestStore { holdConfirmation = true };
+                    UnityIAPServices.AddNewCustomStore(next);
+                    UnityIAPServices.StoreController(IapFakeStore.Name);
+                    var boot = IapSdk.Boot.ExecuteAsync(null, default);
+                    Assert.That(boot.IsCompleted, Is.True);
+                    Assert.That(boot.GetAwaiter().GetResult().Outcome, Is.EqualTo(BootOutcome.Succeeded));
+                    nextPurchase = IapSdk.PurchaseAsync((IapProductId)1206);
+                    next.Approve(next);
+                    CurrentGranter().source.TrySetResult();
+                };
+                native.Approve(native);
+                oldGranter.source.TrySetResult();
+                Assert.That(next, Is.Not.Null);
+                Assert.That(next.confirmationRequests, Is.EqualTo(1));
+                Assert.That(PlayerPrefs.GetString(key, "").Split('\n'), Does.Contain("test-store-token"));
+                Assert.That(await nextPurchase, Is.EqualTo(IapResult.Purchased));
+                Assert.That(purchase.Status, Is.EqualTo(UniTaskStatus.Canceled));
+                try { await purchase; Assert.Fail("The original purchase belongs to the ended session."); }
+                catch (OperationCanceledException) { }
+                next.Confirm();
+                Assert.That(PlayerPrefs.GetString(key, ""), Is.Empty);
+            }
+        }
+
+        [Serializable]
+        private sealed class HeldGranter : IIapGranter {
+            internal readonly UniTaskCompletionSource source = new();
+            internal int calls;
+            UniTask IIapGranter.GrantAsync(IapOrder order) { calls++; return source.Task; }
+        }
+
+        private sealed class StoreInfo : IOrderInfo, IGoogleOrderInfo {
+            public IAppleOrderInfo Apple => null;
+            public IGoogleOrderInfo Google => this;
+            public IPaymentProvidersOrderInfo PaymentProviders => null;
+            public List<IPurchasedProductInfo> PurchasedProductInfo { get; set; } = new();
+            public string Receipt => "";
+            public string TransactionID { get; set; }
+            public string PurchaseToken => TransactionID;
+            public string OrderId => "GPA.test-report";
+            public string ObfuscatedAccountId { get; set; }
+            public string ObfuscatedProfileId { get; set; }
+        }
+
         private static void ResetStoreServices() {
             foreach (var name in new[] { "StoreManager", "StoreServiceContainer", "ProductServiceContainer", "PurchaseServiceContainer" })
                 typeof(UnityIAPServices).Assembly.GetType("UnityEngine.Purchasing." + name).GetMethod("ResetStaticsOnLoad", Flags).Invoke(null, null);
@@ -170,8 +607,9 @@ namespace RiseOn.Iap.Tests {
         }
 
         private sealed class TestStore : Store, IStoreWrapper {
-            public bool fail, holdPurchases, retryableOnce, holdConnection;
-            public int attempts, productFetches;
+            public bool fail, holdPurchases, retryableOnce, holdConnection, holdConfirmation;
+            public int attempts, productFetches, confirmationRequests;
+            private PendingOrder confirmation;
             private ConnectionState state;
             public Store instance => this;
             public string name => IapFakeStore.Name;
@@ -191,12 +629,29 @@ namespace RiseOn.Iap.Tests {
             }
             public override void FetchProducts(IReadOnlyCollection<ProductDefinition> products) {
                 productFetches++;
-                ProductsCallback.OnProductsFetched(products.Select(p => new ProductDescription(p.storeSpecificId, new ProductMetadata("$1.99", "Probe", "", "USD", 1.99m))).ToList());
+                ProductsCallback.OnProductsFetched(products.Select(p => new ProductDescription(p.storeSpecificId, new ProductMetadata("$1.99", "Probe", "Localized probe", "USD", 1.99m))).ToList());
             }
             public override void FetchPurchases() { if (!holdPurchases) AnswerPurchases(); }
             public void AnswerPurchases() { PurchaseFetchCallback.OnAllPurchasesRetrieved(new List<Order>()); }
-            public override void Purchase(ICart cart) { throw new NotSupportedException(); }
-            public override void FinishTransaction(PendingOrder order) { throw new NotSupportedException(); }
+            private ICart pending;
+            public override void Purchase(ICart cart) { pending = cart; }
+            public void Defer(string transaction) {
+                PurchaseCallback.OnPurchaseDeferred(new DeferredOrder(pending, new StoreInfo { TransactionID = transaction }));
+            }
+            public void Approve(TestStore previous, string transaction = "test-store-token") {
+                PurchaseCallback.OnPurchaseSucceeded(new PendingOrder(previous.pending, new StoreInfo { TransactionID = transaction }));
+            }
+            public void Decline(string transaction) {
+                var order = new PendingOrder(pending, new StoreInfo { TransactionID = transaction });
+                PurchaseCallback.OnPurchaseFailed(new FailedOrder(order, PurchaseFailureReason.UserCancelled, "Test cancellation"));
+            }
+            public override void FinishTransaction(PendingOrder order) {
+                confirmationRequests++;
+                confirmation = order;
+                if (!holdConfirmation) Confirm();
+            }
+            public void Confirm() { ConfirmCallback.OnConfirmOrderSucceeded(confirmation.Info.TransactionID); }
+            public void ConfirmDuplicate() { ConfirmCallback.OnConfirmOrderFailed(new FailedOrder(confirmation, PurchaseFailureReason.DuplicateTransaction, "Already acknowledged elsewhere")); }
             public override void CheckEntitlement(ProductDefinition product) { throw new NotSupportedException(); }
         }
     }

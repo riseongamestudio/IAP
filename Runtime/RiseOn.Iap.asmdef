@@ -1,25 +1,25 @@
 {
-    "name": "RiseOn.Iap",
-    "rootNamespace": "RiseOn.Iap",
-    "references": [
-        "UniTask",
-        "RiseOn.Utils",
-        "Unity.Purchasing",
-        "Unity.Purchasing.Utilities",
-        "Unity.Purchasing.Security",
-        "Unity.Purchasing.SecurityStub",
-        "Unity.Purchasing.SecurityCore",
-        "RiseOn.Bootstrapper"
-    ],
-    "includePlatforms": [],
-    "excludePlatforms": [],
-    "allowUnsafeCode": false,
-    "overrideReferences": false,
-    "precompiledReferences": [],
-    "autoReferenced": true,
-    "defineConstraints": [
-        "ODIN_INSPECTOR"
-    ],
-    "versionDefines": [],
-    "noEngineReferences": false
+  "name": "RiseOn.Iap",
+  "rootNamespace": "RiseOn.Iap",
+  "references": [
+    "UniTask",
+    "RiseOn.Core",
+    "Unity.Purchasing",
+    "Unity.Purchasing.Utilities",
+    "Unity.Purchasing.Security",
+    "Unity.Purchasing.SecurityStub",
+    "Unity.Purchasing.SecurityCore",
+    "RiseOn.Bootstrap"
+  ],
+  "includePlatforms": [],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": false,
+  "precompiledReferences": [],
+  "autoReferenced": true,
+  "defineConstraints": [
+    "ODIN_INSPECTOR"
+  ],
+  "versionDefines": [],
+  "noEngineReferences": false
 }

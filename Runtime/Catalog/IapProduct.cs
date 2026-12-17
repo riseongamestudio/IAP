@@ -14,6 +14,9 @@ namespace RiseOn.Iap {
 
         public readonly string Title;
 
+        /// <summary>The store's localized description, or an empty string when metadata is absent.</summary>
+        public readonly string Description;
+
         internal IapProduct(string id, IapProductType type, Product product) {
             Id   = id;
             Type = type;
@@ -22,6 +25,7 @@ namespace RiseOn.Iap {
             Available   = product is { availableToPurchase: true } && metadata != null;
             Price       = metadata?.localizedPriceString ?? "";
             Title       = metadata?.localizedTitle ?? "";
+            Description = metadata?.localizedDescription ?? "";
         }
 
         public override string ToString() {

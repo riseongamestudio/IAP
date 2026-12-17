@@ -10,25 +10,36 @@ using UnityEngine.TestTools;
 using UnityEngine.UIElements;
 
 namespace RiseOn.Iap.Tests {
+    // Exercise a real registered input module without relying on the consumer's input backend.
+    public sealed class StoreInputProbe : BaseInputModule {
+        public override void Process() { }
+    }
+
     internal sealed class FakeStoreTests {
         private readonly ProductMetadata product = new("$1.99", "Test product", "Test description", "USD", 1.99m);
 
-        private HashSet<int> existingEvents;
-        private HashSet<int> existingSheets;
+        private HashSet<ulong> existingEvents;
+        private HashSet<ulong> existingSheets;
+
+#if UNITY_6000_7_OR_NEWER
+        private static ulong EntityKey(Object value) => UnityEngine.EntityId.ToULong(value.GetEntityId());
+#else
+        private static ulong EntityKey(Object value) => unchecked((uint)value.GetInstanceID());
+#endif
 
         [UnitySetUp]
         public IEnumerator PreserveGameObjects() {
             yield return null;
-            existingEvents = Object.FindObjectsByType<EventSystem>(FindObjectsSortMode.None).Select(value => value.GetInstanceID()).ToHashSet();
-            existingSheets = Object.FindObjectsByType<IapFakeStoreSheet>(FindObjectsSortMode.None).Select(value => value.GetInstanceID()).ToHashSet();
+            existingEvents = Object.FindObjectsByType<EventSystem>(FindObjectsSortMode.None).Select(EntityKey).ToHashSet();
+            existingSheets = Object.FindObjectsByType<IapFakeStoreSheet>(FindObjectsSortMode.None).Select(EntityKey).ToHashSet();
         }
 
         [UnityTearDown]
         public IEnumerator Cleanup() {
             Time.timeScale = 1;
             IapFakeStoreSheet.ScreenSize = null;
-            foreach (var sheet in Object.FindObjectsByType<IapFakeStoreSheet>(FindObjectsSortMode.None).Where(value => !existingSheets.Contains(value.GetInstanceID()))) Object.Destroy(sheet.gameObject);
-            foreach (var events in Object.FindObjectsByType<EventSystem>(FindObjectsSortMode.None).Where(value => !existingEvents.Contains(value.GetInstanceID()))) Object.Destroy(events.gameObject);
+            foreach (var sheet in Object.FindObjectsByType<IapFakeStoreSheet>(FindObjectsSortMode.None).Where(value => !existingSheets.Contains(EntityKey(value)))) Object.Destroy(sheet.gameObject);
+            foreach (var events in Object.FindObjectsByType<EventSystem>(FindObjectsSortMode.None).Where(value => !existingEvents.Contains(EntityKey(value)))) Object.Destroy(events.gameObject);
             yield return null;
         }
 
@@ -48,16 +59,16 @@ namespace RiseOn.Iap.Tests {
         public IEnumerator BothStoresAndThemesUseIndependentPanels() {
             foreach (var apple in new[] { false, true }) {
                 foreach (var dark in new[] { false, true }) {
-                    var eventsBefore = Object.FindObjectsByType<EventSystem>(FindObjectsSortMode.None).Select(value => value.GetInstanceID()).ToArray();
-                    var canvasesBefore = Object.FindObjectsByType<Canvas>(FindObjectsSortMode.None).Select(value => value.GetInstanceID()).ToArray();
+                    var eventsBefore = Object.FindObjectsByType<EventSystem>(FindObjectsSortMode.None).Select(EntityKey).ToArray();
+                    var canvasesBefore = Object.FindObjectsByType<Canvas>(FindObjectsSortMode.None).Select(EntityKey).ToArray();
                     IapFakeStoreSheet.Show(product, IapProductType.Subscription, new IapFakeStoreSheet.Look(apple, dark), 27001, _ => { });
                     yield return null;
                     var document = Object.FindAnyObjectByType<IapFakeStoreSheet>().GetComponent<UIDocument>();
                     Assert.That(document.panelSettings.sortingOrder, Is.EqualTo(27001));
                     Assert.That(document.rootVisualElement.ClassListContains(dark ? "iap-dark" : "iap-light"), Is.True);
                     Assert.That(document.rootVisualElement.Q<Button>("Buy").text, Is.EqualTo("Subscribe"));
-                    Assert.That(Object.FindObjectsByType<EventSystem>(FindObjectsSortMode.None).Select(value => value.GetInstanceID()), Is.EquivalentTo(eventsBefore));
-                    Assert.That(Object.FindObjectsByType<Canvas>(FindObjectsSortMode.None).Select(value => value.GetInstanceID()), Is.EquivalentTo(canvasesBefore));
+                    Assert.That(Object.FindObjectsByType<EventSystem>(FindObjectsSortMode.None).Select(EntityKey), Is.EquivalentTo(eventsBefore));
+                    Assert.That(Object.FindObjectsByType<Canvas>(FindObjectsSortMode.None).Select(EntityKey), Is.EquivalentTo(canvasesBefore));
                     Object.Destroy(document.gameObject);
                     yield return null;
                 }
@@ -135,13 +146,14 @@ namespace RiseOn.Iap.Tests {
         [UnityTest]
         public IEnumerator ExistingEventSystemIsNeverCreatedOrRepaired() {
             foreach (var valid in new[] { true, false }) {
-                var eventsBefore = Object.FindObjectsByType<EventSystem>(FindObjectsSortMode.None).Select(value => value.GetInstanceID()).ToArray();
+                var eventsBefore = Object.FindObjectsByType<EventSystem>(FindObjectsSortMode.None).Select(EntityKey).ToArray();
                 var events = new GameObject("Game input", typeof(EventSystem));
-                if (valid) events.AddComponent<StandaloneInputModule>();
+                var module = valid ? events.AddComponent<StoreInputProbe>() : null;
                 IapFakeStoreSheet.Show(product, IapProductType.Consumable, 32000, _ => { });
                 yield return null;
-                Assert.That(Object.FindObjectsByType<EventSystem>(FindObjectsSortMode.None).Select(value => value.GetInstanceID()), Is.EquivalentTo(eventsBefore.Concat(new[] { events.GetComponent<EventSystem>().GetInstanceID() })));
+                Assert.That(Object.FindObjectsByType<EventSystem>(FindObjectsSortMode.None).Select(EntityKey), Is.EquivalentTo(eventsBefore.Concat(new[] { EntityKey(events.GetComponent<EventSystem>()) })));
                 Assert.That(events.GetComponents<BaseInputModule>().Length, Is.EqualTo(valid ? 1 : 0));
+                if (valid) Assert.That(events.GetComponent<BaseInputModule>(), Is.SameAs(module));
                 Object.Destroy(Object.FindAnyObjectByType<IapFakeStoreSheet>().gameObject);
                 Object.Destroy(events);
                 yield return null;

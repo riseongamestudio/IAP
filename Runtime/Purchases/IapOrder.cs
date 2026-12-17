@@ -2,8 +2,8 @@
 
 namespace RiseOn.Iap {
     /// <summary>
-    /// A paid consumable for its product's <see cref="IIapGranter"/> to give.<br/>
-    /// The pack confirms it to the store once the grant returns, and keeps its <see cref="TransactionId"/> until the store confirms it. The game can use this stable id in its own save ledger to make a grant exactly once when a delivery is repeated after a crash.
+    /// An order awaiting approval or a paid consumable ready for its granter.<br/>
+    /// For a paid consumable the pack confirms it to the store once the grant returns, and keeps its <see cref="TransactionId"/> until the store confirms it. The game can use this stable id in its own save ledger to make a grant exactly once when a delivery is repeated after a crash.
     /// </summary>
     public sealed class IapOrder {
         /// <summary>The catalog id; the store's own id when the catalog no longer has the product.</summary>
@@ -15,7 +15,7 @@ namespace RiseOn.Iap {
         internal IapProductType Type { get; }
         public int Quantity { get; }
 
-        /// <summary>The same for every delivery of one purchase: Google Play's purchase token or the App Store's transaction id. The game should save it with the granted content, and not give the content again when its ledger already holds it.</summary>
+        /// <summary>May be empty while deferred. The same for every delivery of one purchase: Google Play's purchase token or the App Store's transaction id. The game should save it with the granted content, and not give the content again when its ledger already holds it.</summary>
         public string TransactionId { get; }
 
         /// <summary>The answer to the purchase the pack is running, rather than one the store returned on its own.</summary>
@@ -26,12 +26,12 @@ namespace RiseOn.Iap {
             ProductId     = productId;
             Type          = type;
             Quantity      = quantity;
-            TransactionId = order.Info.TransactionID;
+            TransactionId = order.Info?.TransactionID ?? "";
             Requested     = requested;
         }
 
         public override string ToString() {
-            return $"{ProductId} x{Quantity} ({TransactionId})";
+            return $"{ProductId} x{Quantity}";
         }
     }
 
@@ -60,16 +60,20 @@ namespace RiseOn.Iap {
         /// <summary>The id the store shows the player and its reports: Google Play's order id (GPA.…), the App Store's transaction id.</summary>
         public readonly string OrderId;
 
-        internal IapPurchase(string productId, int quantity, decimal value, string currency, string orderId) {
+        /// <summary>Matches IapOrder.TransactionId for attribution. Treat this as private and keep it out of logs.</summary>
+        public readonly string TransactionId;
+
+        internal IapPurchase(string productId, int quantity, decimal value, string currency, string orderId, string transactionId) {
             ProductId     = productId;
             Quantity      = quantity;
             Value         = value;
             Currency      = currency;
             OrderId       = orderId;
+            TransactionId = transactionId ?? "";
         }
 
         public override string ToString() {
-            return $"{ProductId} x{Quantity}: {Value} {Currency} ({OrderId})";
+            return $"{ProductId} x{Quantity}: {Value} {Currency}";
         }
     }
 }

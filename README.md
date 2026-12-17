@@ -20,12 +20,12 @@ and read non-consumable or subscription ownership through `Owns` and
 
 | Dependency | How it is installed | Used for |
 |---|---|---|
-| `com.riseon.bootstrapper` 4.0.0 | Package Manager from `package.json` | Boot configuration and status |
+| `com.riseon.bootstrap` 5.0.0 | Package Manager from `package.json` | Boot configuration and status |
 | Unity 6000.3 | Unity Editor | Development and tests |
 | [Odin Inspector](https://odininspector.com) | Install the licensed SDK from the Asset Store | IAP settings UI |
 | `com.unity.purchasing` 5.4.3 | Package Manager from `package.json` | Unity IAP 5 |
 | `com.unity.modules.uielements` 1.0.0 | Unity built-in module | Fake Store UI Toolkit sheet |
-| `com.riseon.utils` 6.1.0 | RiseOn registry from `package.json` | Shared settings and test helpers |
+| `com.riseon.core` 7.0.0 | RiseOn registry from `package.json` | Shared settings and test helpers |
 | `com.cysharp.unitask` 2.5.11 | OpenUPM from `package.json` | Async APIs |
 
 Odin is licensed software and must be installed in the project before opening the
@@ -53,14 +53,14 @@ add the package:
     }
   ],
   "dependencies": {
-    "com.riseon.iap": "6.1.0"
+    "com.riseon.iap": "7.0.0"
   }
 }
 ```
 <!-- /riseon:self-install -->
 
 **Git URL:** dependencies still resolve from their registries. Add OpenUPM and
-install `com.riseon.utils` as shown above, then use **Package Manager > + > Add
+install `com.riseon.core` as shown above, then use **Package Manager > + > Add
 package from git URL** with:
 
 ```
@@ -71,7 +71,7 @@ https://github.com/riseongamestudio/IAP.git
 
 ## Overview
 
-The Bootstrapper runs `IapSdk.Boot` in the background. The step connects the store;
+The Bootstrap runs `IapSdk.Boot` in the background. The step connects the store;
 product and ownership fetches continue in the background. Wait for
 `IapSdk.Boot.WhenReady()` and `IapSdk.WaitUntilReadyAsync()` before buying or
 restoring. Desktop and WebGL return `Unsupported` without starting a mobile SDK;
@@ -80,6 +80,18 @@ the Editor uses the Fake Store through the same boot step.
 Consumables are delivered by their granter and saved before confirmation. A
 successful `PurchaseAsync` means the content or ownership was saved and
 confirmation was sent. `IapSdk.Purchased` reports the store confirmation callback.
+
+After the catalog loads, use `IapSdk.Product(id).Description` for the localized
+store description. Unavailable metadata yields an empty string.
+
+Subscribe to `IapSdk.Deferred` before starting a purchase. It reports the
+matching request before `PurchaseAsync` returns `IapResult.Deferred`. Keep a
+nonempty `order.TransactionId` privately for attribution if the store supplied
+one. Match it against `IapPurchase.TransactionId` on `IapSdk.Purchased`, even
+after restarting the app. Google Play's `OrderId` is a separate reporting ID.
+Keep transaction tokens out of analytics and logs. Never grant ownership,
+confirm a payment or report revenue on deferral.
+Unsubscribe when the listener is disposed.
 
 ## Quick start
 

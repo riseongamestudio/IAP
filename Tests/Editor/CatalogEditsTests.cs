@@ -3,7 +3,7 @@ using System.IO;
 using System.Linq;
 using System.Reflection;
 using NUnit.Framework;
-using RiseOn.Utils.TestSupport;
+using RiseOn.Core.TestSupport;
 using UnityEngine;
 
 namespace RiseOn.Iap.Tests {

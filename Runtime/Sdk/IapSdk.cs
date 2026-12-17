@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using System.Threading;
-using RiseOn.Bootstrapper;
+using RiseOn.Bootstrap;
 using Cysharp.Threading.Tasks;
 using UnityEngine;
 using UnityEngine.Purchasing;
@@ -25,6 +25,10 @@ namespace RiseOn.Iap {
         // Transactions this session handed to a grant or to the store's confirmation and not confirmed yet: the store hands one
         // again on a restore or a reconnection, and none may be granted or confirmed twice in one session.
         private static readonly HashSet<string> handling = new();
+        // Keep successful confirmations for this session: a repeated live pending callback must not grant or report revenue again.
+        private static readonly HashSet<string> confirmed = new();
+        // A later answer for an earlier deferred transaction must not settle a new request for the same product.
+        private static readonly HashSet<string> deferredTransactions = new();
 
         // Pending transactions the store handed before their product was fetched, kept for the fetch after the products: Unity takes their type
         // as Unknown, so Google Play would only acknowledge a consumable rather than consume it and hand it again, and their price is unknown.
@@ -56,6 +60,12 @@ namespace RiseOn.Iap {
         /// The analytics pack logs its revenue from here when installed.
         /// </summary>
         public static event Action<IapPurchase> Purchased;
+
+        /// <summary>
+        /// The store deferred the current request. Raised before PurchaseAsync returns Deferred.
+        /// Save a nonempty TransactionId for attribution only. Approval and delivery can occur in a later session.
+        /// </summary>
+        public static event Action<IapOrder> Deferred;
 
         /// <summary>A consumable's granter gave an order's content and saved it; the pack confirms it right after.</summary>
         public static event Action<IapOrder> Granted;
@@ -141,7 +151,7 @@ namespace RiseOn.Iap {
             // Unity IAP fetches the purchases once a restore is done, which reads the ownership again.
             var source = new UniTaskCompletionSource<bool>();
             store.RestoreTransactions((done, error) => {
-                if (!done) Debug.LogWarning($"{nameof(IapSdk)}: restore failed: {error}");
+                if (!done) Debug.LogWarning($"{nameof(IapSdk)}: restore failed; the store did not complete restoration.");
                 source.TrySetResult(done);
             });
             return source.Task;
@@ -219,21 +229,24 @@ namespace RiseOn.Iap {
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         internal static void ResetStatics() {
             if (store != null) Listen(store, false);
+            var endedPurchase = running;
+            running = null;
 
             handling.Clear();
+            confirmed.Clear();
+            deferredTransactions.Clear();
             waiting.Clear();
             ownedByStore.Clear();
             boughtHere.Clear();
             owned.Clear();
             GrantRecord.Reset();
-            readySource.TrySetCanceled();
+            var endedReady = readySource;
             connectionFailure       = null;
             initialized             = false;
             settings                = null;
             store                   = null;
             fakeStore               = null;
             validator               = null;
-            running                 = null;
             purchasesRequested      = false;
             purchasesRequestedEarly = false;
             productsDone            = false;
@@ -242,8 +255,12 @@ namespace RiseOn.Iap {
             readySource             = new UniTaskCompletionSource();
             Changed                 = null;
             Purchased               = null;
+            Deferred                = null;
             Granted                 = null;
             OwnershipChanged        = null;
+            // Settle callers of the ended session after all of its state has been detached.
+            endedReady.TrySetCanceled();
+            endedPurchase?.Source.TrySetCanceled();
         }
 
         private static void Listen(StoreController target, bool on) {
@@ -292,7 +309,7 @@ namespace RiseOn.Iap {
 
         private static void OnStoreDisconnected(StoreConnectionFailureDescription failure) {
             connectionFailure = failure;
-            Debug.LogWarning($"{nameof(IapSdk)}: store disconnected: {failure.Message}");
+            Debug.LogWarning($"{nameof(IapSdk)}: store disconnected; the SDK reconnection policy handles retryable failures.");
         }
 
         private static void OnProductsFetched(List<Product> products) {
@@ -336,7 +353,7 @@ namespace RiseOn.Iap {
             // With the products in, a purchase still without its product is of one the store did not return: it waits unconfirmed until it does.
             // Before them, as the early fetch is, every purchase is without one and goes on once they come.
             foreach (var order in orders.PendingOrders.Where(order => productsDone && ProductUnknown(order))) {
-                Debug.LogError($"{nameof(IapSdk)}: purchase {order.Info.TransactionID} is of a product the store did not return, so it waits unconfirmed; keep the product in the Products section and in the store");
+                Debug.LogError($"{nameof(IapSdk)}: the store did not return product {Describe(order).id}; its purchase remains unconfirmed. Keep the product in the Products section and in the store");
             }
 
             purchasesRetries = 0;
@@ -347,7 +364,7 @@ namespace RiseOn.Iap {
         }
 
         private static void OnPurchasesFetchFailed(PurchasesFetchFailureDescription failure) {
-            Debug.LogWarning($"{nameof(IapSdk)}: the store did not return the account's purchases: {failure.Message}");
+            Debug.LogWarning($"{nameof(IapSdk)}: the store did not return the account's purchases; a fetch retry will follow when products are available.");
             // Asked again with the next try at the products, with their next fetch on a reconnection, and, the products in, on their own.
             purchasesRequested      = false;
             purchasesRequestedEarly = false;
@@ -367,7 +384,7 @@ namespace RiseOn.Iap {
 
         private static void OnPurchasePending(PendingOrder order) {
             var transaction = order.Info.TransactionID;
-            if (handling.Contains(transaction)) return;
+            if (handling.Contains(transaction) || confirmed.Contains(transaction)) return;
 
             if (ProductUnknown(order)) {
                 waiting.Add(transaction);
@@ -389,6 +406,8 @@ namespace RiseOn.Iap {
             // and the record before the confirmation. The game's ledger, saved with the content by its granter, closes the crash window
             // between those two saves; the pack's record still guards confirmation and redelivery after a completed grant.
             static async UniTaskVoid GrantAsync(PendingOrder pending) {
+                var session = readySource;
+                var ownerStore = store;
                 var transaction = pending.Info.TransactionID;
                 var requested   = Answers(pending);
                 var (product, id, type, quantity) = Describe(pending);
@@ -399,18 +418,24 @@ namespace RiseOn.Iap {
                     if (!GrantRecord.Holds(transaction)) {
                         var granter = Granter(id) ?? throw new InvalidOperationException($"{nameof(IapSdk)}: nothing gives {id}: it has no Granter in Project Settings > RiseOn > IAP, or the catalog no longer has it");
                         await granter.GrantAsync(order);
+                        // A completed grant from an ended session must not mutate or confirm through the next one.
+                        if (!ReferenceEquals(session, readySource)) return;
                         GrantRecord.Add(transaction);
                         Raise(Granted, handler => handler(order));
                     }
                 } catch (Exception exception) {
-                    Debug.LogException(exception);
+                    if (!ReferenceEquals(session, readySource)) return;
+                    LogCallbackFailure(exception);
                     Debug.LogError($"{nameof(IapSdk)}: the grant of {order} threw, so it stays unconfirmed and comes back at the next launch");
                     handling.Remove(transaction);
                     if (requested && Answers(pending)) Finish(IapResult.Failed);
                     return;
                 }
 
-                store.ConfirmPurchase(pending);
+                // Granted listeners can themselves end a session.
+                if (!ReferenceEquals(session, readySource)) return;
+                ownerStore.ConfirmPurchase(pending);
+                if (!ReferenceEquals(session, readySource)) return;
                 if (requested && Answers(pending)) Finish(IapResult.Purchased);
 
                 static IIapGranter Granter(string id) {
@@ -424,45 +449,64 @@ namespace RiseOn.Iap {
 
             // A non-consumable or subscription: the store keeps it, so there is nothing to give, only to confirm.
             static void Confirm(PendingOrder pending) {
+                var session = readySource;
                 var requested = Answers(pending);
+                var id = Describe(pending).id;
                 handling.Add(pending.Info.TransactionID);
                 store.ConfirmPurchase(pending);
-                boughtHere.Add(Describe(pending).id);
+                // Confirmation and ownership callbacks can synchronously end this session.
+                if (!ReferenceEquals(session, readySource)) return;
+                boughtHere.Add(id);
                 UpdateOwned();
+                if (!ReferenceEquals(session, readySource)) return;
                 RaiseChanged();
+                if (!ReferenceEquals(session, readySource)) return;
                 if (requested) Finish(IapResult.Purchased);
             }
         }
 
         private static void OnPurchaseConfirmed(Order order) {
+            var session = readySource;
             var mine = handling.Remove(order.Info.TransactionID);
             switch (order) {
                 case ConfirmedOrder when mine:
+                    confirmed.Add(order.Info.TransactionID);
                     var (_, id, type, quantity) = Describe(order);
                     var metadata = order.CartOrdered.Items().FirstOrDefault()?.Product?.metadata;
-                    var purchase = new IapPurchase(id, quantity, (metadata?.localizedPrice ?? 0) * quantity, metadata?.isoCurrencyCode ?? "", order.Info.Google?.OrderId ?? order.Info.TransactionID);
+                    var purchase = new IapPurchase(id, quantity, (metadata?.localizedPrice ?? 0) * quantity, metadata?.isoCurrencyCode ?? "", order.Info.Google?.OrderId ?? order.Info.TransactionID, order.Info.TransactionID);
                     Raise(Purchased, handler => handler(purchase));
+                    if (!ReferenceEquals(session, readySource)) return;
                     if (type is IapProductType.Consumable) GrantRecord.Remove(order.Info.TransactionID);
                     break;
 
                 // Acknowledged before, by a backend or another device: the store will not hand it again either.
                 case FailedOrder { FailureReason: PurchaseFailureReason.DuplicateTransaction }:
+                    // Already acknowledged elsewhere: keep the same terminal session guard as a successful confirmation.
+                    confirmed.Add(order.Info.TransactionID);
                     GrantRecord.Remove(order.Info.TransactionID);
                     break;
 
                 case FailedOrder failed:
-                    Debug.LogWarning($"{nameof(IapSdk)}: the store did not confirm {Describe(order).id} ({failed.FailureReason}: {failed.Details}); it comes back at the next launch");
+                    Debug.LogWarning($"{nameof(IapSdk)}: the store did not confirm {Describe(order).id} ({failed.FailureReason}); it comes back at the next launch");
                     break;
             }
         }
 
         private static void OnPurchaseFailed(FailedOrder order) {
-            if (order.FailureReason is not PurchaseFailureReason.UserCancelled) Debug.LogWarning($"{nameof(IapSdk)}: purchase of {Describe(order).id} failed ({order.FailureReason}: {order.Details})");
+            if (order.FailureReason is not PurchaseFailureReason.UserCancelled) Debug.LogWarning($"{nameof(IapSdk)}: purchase of {Describe(order).id} failed ({order.FailureReason})");
             if (Answers(order)) Finish(order.FailureReason is PurchaseFailureReason.UserCancelled ? IapResult.Canceled : IapResult.Failed);
         }
 
         private static void OnPurchaseDeferred(DeferredOrder order) {
-            if (Answers(order)) Finish(IapResult.Deferred);
+            if (!Answers(order)) return;
+            var (product, id, type, quantity) = Describe(order);
+            var deferred = new IapOrder(order, product, id, type, quantity, true);
+            if (!string.IsNullOrEmpty(deferred.TransactionId)) deferredTransactions.Add(deferred.TransactionId);
+            // Detach this request before notifying listeners. A listener can start another purchase.
+            var done = running;
+            running = null;
+            Raise(Deferred, handler => handler(deferred));
+            done.Source.TrySetResult(IapResult.Deferred);
         }
 
         private static void OnEntitlementRevoked(string storeId) {
@@ -510,8 +554,8 @@ namespace RiseOn.Iap {
                 var quantity = data.TryGetValue("quantity", out var value) ? value is long count ? count : 0 : 1;
                 if (quantity <= 0 || quantity > int.MaxValue || quantity != item.Quantity) throw new IAPSecurityException("Signed Google receipt does not match the order");
                 return true;
-            } catch (IAPSecurityException exception) {
-                Debug.LogError($"{nameof(IapSdk)}: {Describe(order).id} failed Google Play receipt validation (signature, product, token, state or quantity) and is not taken: {exception.Message}");
+            } catch (IAPSecurityException) {
+                Debug.LogError($"{nameof(IapSdk)}: {Describe(order).id} failed Google Play receipt validation (signature, product, token, state or quantity) and is not taken");
                 return false;
             }
         }
@@ -528,13 +572,20 @@ namespace RiseOn.Iap {
                 try {
                     call((T) handler);
                 } catch (Exception exception) {
-                    Debug.LogException(exception);
+                    LogCallbackFailure(exception);
                 }
             }
         }
 
+        // Store/consumer exception messages and stack traces may contain receipts or purchase tokens.
+        // Keep the error category without forwarding private provider text to production logs.
+        private static void LogCallbackFailure(Exception exception) {
+            Debug.LogError($"{nameof(IapSdk)}: callback failed ({exception.GetType().Name}); inspect the callback implementation and persisted grant ledger.");
+        }
+
         private static bool Answers(Order order) {
-            return running != null && StoreId(order) == running.StoreId;
+            return running != null && StoreId(order) == running.StoreId
+                   && (string.IsNullOrEmpty(order.Info?.TransactionID) || !deferredTransactions.Contains(order.Info.TransactionID));
 
             static string StoreId(Order order) {
                 return order.CartOrdered.Items().FirstOrDefault()?.Product?.definition?.storeSpecificId ?? "";

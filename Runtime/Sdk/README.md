@@ -2,7 +2,7 @@
 
 ## Pack flow
 
-1. Bootstrapper runs `IapSdk.Boot`. The step connects the store; product and
+1. Bootstrap runs `IapSdk.Boot`. The step connects the store; product and
    account purchase fetches continue in the background. Retryable connection and
    product failures use Unity IAP's backoff policy.
 2. `IapSdk.IsReady` and `WaitUntilReadyAsync()` become ready after the product and
@@ -18,11 +18,25 @@ The stable `IapOrder.TransactionId` is the store purchase token or transaction i
 Games should save it with consumable content in the same checkpoint; see the
 [granter guide](../Purchases/README.md) for the exactly-once recipe.
 
+`IapProduct.Description` exposes localized store metadata, or an empty string
+when description metadata is absent. Product availability does not erase loaded
+metadata. `IapSdk.Deferred` precedes the matching `PurchaseAsync` result and is
+for private attribution only. A subsequent `Purchased` event carries the actual
+`IapPurchase.TransactionId`; Google reporting `OrderId` remains distinct.
+The [purchase event contract](../Purchases/README.md#calling-from-the-game)
+describes attribution limits and the same-session deferred callback guard.
+
+A `DuplicateTransaction` confirmation marks that transaction terminal for the
+current session and removes its pending confirmation record without emitting a
+local purchase/revenue event. Repeated pending delivery in that session neither
+grants nor confirms again. Terminal session sets clear on restart; the game
+ledger remains responsible for durable exactly-once content delivery.
+
 ## Errors
 
 | Situation | Pack behavior |
 |---|---|
-| Store connection fails | Retry retryable errors; report terminal errors and expose Bootstrapper Retry. |
+| Store connection fails | Retry retryable errors; report terminal errors and expose Bootstrap Retry. |
 | Products are unavailable | Keep the product unavailable and retry according to Unity IAP. |
 | A purchase is unverified | Log the failure, do not grant, and leave it unconfirmed. |
 | A Consumable has no granter | Log the configuration error and leave the purchase pending. |

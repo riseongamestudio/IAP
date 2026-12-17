@@ -1,10 +1,10 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Linq;
-using RiseOn.Utils;
+using RiseOn.Core;
 using Sirenix.OdinInspector;
 using UnityEngine;
-using RiseOn.Bootstrapper;
+using RiseOn.Bootstrap;
 
 namespace RiseOn.Iap {
     public enum IapProductType {
@@ -49,7 +49,7 @@ namespace RiseOn.Iap {
             internal float price;
 
             // A consumable's; the page shows it only for those. AllowGenerics for the RiseOn type picker in place of Odin's.
-            [SerializeReference, AllowGenerics]
+            [ShowInInspector, SerializeReference, AllowGenerics]
             internal IIapGranter granter;
 
             public Entry(int number, string id, IapProductType type, float price) {

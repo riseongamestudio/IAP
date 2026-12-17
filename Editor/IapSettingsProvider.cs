@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Security.Cryptography;
 using System.Text.RegularExpressions;
-using RiseOn.Utils.Editor;
+using RiseOn.Core.Editor;
 using UnityEditor;
 using UnityEditor.Build;
 using UnityEditor.Build.Reporting;
@@ -35,7 +35,7 @@ namespace RiseOn.Iap.Editor {
             AssemblyReloadEvents.beforeAssemblyReload += () => reloading = true;
         }
 
-        [MenuItem("RiseOn/IAP")]
+        [MenuItem("RiseOn/IAP", priority = 1000)]
         internal static void Open() {
             SettingsService.OpenProjectSettings(PagePath);
         }
@@ -52,7 +52,7 @@ namespace RiseOn.Iap.Editor {
                     drawn = true;
                     var settings = Find();
                     if (settings) Draw(settings);
-                    else if (HelpBoxUtils.Draw("Create IAP settings to edit the catalog. Boot uses an empty catalog until then.", MessageType.Info, new GUIContent("Create IAP settings"))) LoadOrCreate();
+                    else if (HelpBoxUtility.Draw("Create IAP settings to edit the catalog. Boot uses an empty catalog until then.", MessageType.Info, new GUIContent("Create IAP settings"))) LoadOrCreate();
                 }
               , deactivateHandler = () => {
                     // Leaving or closing the window asks once, for every edit made here: one write and one recompile, or none.
@@ -86,23 +86,28 @@ namespace RiseOn.Iap.Editor {
 
         /// <summary>The whole page for one settings asset.</summary>
         internal static void Draw(IapSettings settings) {
-            SettingsIssue.Draw(Issues(settings, true));
-            DrawApply(settings);
+            var catalog = IapProductsFile.Diagnostics(settings, includeKeys: false).ToArray();
+            // The catalog stays usable while Unity resolves Editor-only granter diagnostics.
+            if (PlayerAssemblyGraph.TryGet(AssembliesType.PlayerWithoutTestAssemblies, out var graph, out var error))
+                SettingsIssue.Draw(Issues(settings, true, graph, catalog));
+            else if (error != null) EditorGUILayout.HelpBox(error, MessageType.Error);
+            DrawApply(settings, catalog.Length == 0);
 
             tree.Draw(settings);
 
-            static void DrawApply(IapSettings settings) {
-                if (!IapProductsFile.IsPending(settings)) {
+            static void DrawApply(IapSettings settings, bool canApplyCatalog) {
+                var state = IapProductsFile.ReadPage(settings, canApplyCatalog);
+                if (!state.Pending) {
                     IapProductsFile.Remember(settings);
                     return;
                 }
 
-                var canApply = IapProductsFile.CanApply(settings);
+                var canApply = state.CanApply;
 
-                var renames = IapProductsFile.Renames(settings);
+                var renames = state.Renames;
                 var renamed = renames.Count == 0 ? "" : $" Renamed members: {string.Join(", ", renames.Select(rename => $"{nameof(IapProductId)}.{rename.From} to {rename.To}"))}. Apply writes only the catalog. Preview Refactor lists script changes before a separate action writes them.";
-                var revert  = IapProductsFile.RevertProblem();
-                var picked  = HelpBoxUtils.Draw($"{IapProductsFile.Path} does not list the products yet, so {nameof(IapProductId)} is out of date and builds stop. Fix validation errors before Apply. Apply writes it; Revert takes the products back to the last time they matched it.{renamed}", MessageType.Warning,
+                var revert  = state.RevertProblem;
+                var picked  = HelpBoxUtility.Draw($"{IapProductsFile.Path} does not list the products yet, so {nameof(IapProductId)} is out of date and builds stop. Fix validation errors before Apply. Apply writes it; Revert takes the products back to the last time they matched it.{renamed}", MessageType.Warning,
                     // Revert then Apply, as Unity's import settings order them.
                     (new GUIContent("Revert product edits", revert ?? "Takes the products back to the last time they matched the products file"), revert == null), (new GUIContent("Apply product names", $"Writes the products file; Unity recompiles {nameof(IapProductId)}"), canApply));
                 if (picked == 1) {
@@ -117,7 +122,7 @@ namespace RiseOn.Iap.Editor {
                 }
 
                 if (!canApply || renames.Count == 0) return;
-                var revision = IapProductsFile.Revision(settings);
+                var revision = state.Revision;
                 if (refactorRevision != revision) refactorPlan = null;
                 if (GUILayout.Button(new GUIContent("Preview product usages", "Finds references to the old enum members by symbol; writes no scripts"))) {
                     refactorPlan = null;
@@ -137,53 +142,61 @@ namespace RiseOn.Iap.Editor {
 
         /// <summary>Everything that would leave purchases unpaid, ungranted or unconfirmed, for the page and the build.</summary>
         /// <param name="page">For the settings page, which also tells what only the Editor meets.</param>
-        internal static IEnumerable<SettingsIssue> Issues(IapSettings settings, bool page = false) {
-            if (SettingsAssetUtils.OutsideResources<IapSettings>(IapSettings.ResourceName) is { } path) {
-                yield return new SettingsIssue(BuildTarget.NoTarget, true, $"{path} is outside a Resources folder, so the game cannot load it and sells nothing.", "Move it", MoveSettings);
+        internal static IEnumerable<SettingsIssue> Issues(IapSettings settings, bool page = false, PlayerAssemblyGraph.Snapshot graph = null,
+            IapSetupDiagnostic[] catalog = null) {
+            foreach (var issue in Diagnostics(settings, page, graph, includeKeys: false, catalog: catalog)) {
+                var fix = issue.Rule == "settings.resources" ? (Action) MoveSettings
+                    : issue.Rule == "store.fake" ? () => TurnOffFakeStore(settings) : null;
+                yield return new SettingsIssue(issue.Target, issue.Blocking, issue.Message,
+                    issue.Rule == "settings.resources" ? "Move it" : issue.Rule == "store.fake" ? "Turn off" : null,
+                    fix, issue.FieldPath == null ? null : settings, issue.FieldPath);
+            }
+        }
+
+        internal static IEnumerable<IapSetupDiagnostic> Diagnostics(IapSettings settings, bool page = false, PlayerAssemblyGraph.Snapshot graph = null,
+            bool includeKeys = true, IapSetupDiagnostic[] catalog = null) {
+            var keys = includeKeys ? new IapSetupDiagnostic.ProductKeys(settings) : null;
+            if (graph != null && graph.Type != AssembliesType.PlayerWithoutTestAssemblies) throw new ArgumentException("IAP requires the build graph without tests.", nameof(graph));
+            if (SettingsAssetUtility.OutsideResources<IapSettings>(IapSettings.ResourceName) is { } path) {
+                yield return new IapSetupDiagnostic("settings.resources", "The IAP settings asset cannot be loaded from Resources.", BuildTarget.NoTarget, true, $"{path} is outside a Resources folder, so the game cannot load it and sells nothing.");
             }
 
             for (var i = 0; i < settings.Products.Count; i++) {
                 var entry = settings.Products[i];
                 if (settings.ApplePrefix.Length + entry.Id.Length > AppleIdLimit)
-                    yield return new SettingsIssue(BuildTarget.iOS, true, $"Product {settings.ApplePrefix}{entry.Id} is over the App Store's {AppleIdLimit} characters.", fieldAsset: settings, fieldPath: $"{nameof(IapSettings.products)}.Array.data[{i}].{nameof(IapSettings.Entry.id)}");
+                    yield return new IapSetupDiagnostic("apple.id-length", "An App Store product id exceeds 100 characters.", BuildTarget.iOS, true, $"Product {settings.ApplePrefix}{entry.Id} is over the App Store's {AppleIdLimit} characters.", fieldPath: $"{nameof(IapSettings.products)}.Array.data[{i}].{nameof(IapSettings.Entry.id)}", key: keys?.Get(i));
                 if (entry.Type is not IapProductType.Consumable) continue;
 
                 var field = $"{nameof(IapSettings.products)}.Array.data[{i}].{nameof(IapSettings.Entry.granter)}";
                 var name  = entry.Id.Length > 0 ? entry.Id : "A consumable";
                 if (entry.Granter == null) {
-                    yield return new SettingsIssue(BuildTarget.NoTarget, true, $"{name} has no Granter, so its purchases would never be given nor confirmed, and Google Play refunds them after three days.", fieldAsset: settings, fieldPath: field);
-                } else if (!InBuilds(entry.Granter.GetType())) {
-                    yield return new SettingsIssue(BuildTarget.NoTarget, true, $"{name}'s Granter, {entry.Granter.GetType().Name}, is in {entry.Granter.GetType().Assembly.GetName().Name}, an Editor-only assembly: Play mode runs it, builds do not have it; move it to a runtime assembly.",
-                                                   fieldAsset: settings, fieldPath: field);
+                    yield return new IapSetupDiagnostic("granter.missing", "A consumable has no Granter; its purchases cannot be granted or confirmed.", BuildTarget.NoTarget, true, $"{name} has no Granter, so its purchases would never be given nor confirmed, and Google Play refunds them after three days.", fieldPath: field, key: keys?.Get(i));
+                } else if (!(graph ??= PlayerAssemblyGraph.ReadFresh(AssembliesType.PlayerWithoutTestAssemblies)).Contains(entry.Granter.GetType())) {
+                    yield return new IapSetupDiagnostic("granter.player-assembly", "A consumable Granter is unavailable in player assemblies without tests.", BuildTarget.NoTarget, true, $"{name}'s Granter, {entry.Granter.GetType().Name}, is in {entry.Granter.GetType().Assembly.GetName().Name}, an Editor-only assembly: Play mode runs it, builds do not have it; move it to a runtime assembly.",
+                                                   fieldPath: field, key: keys?.Get(i));
                 }
             }
 
-            foreach (var issue in IapProductsFile.Issues(settings)) yield return issue;
+            foreach (var issue in catalog ?? IapProductsFile.Diagnostics(settings, includeKeys)) yield return issue;
 
             // The page shows its own Apply and Revert for it.
             if (!page && !IapProductsFile.IsCurrent(settings)) {
-                yield return new SettingsIssue(BuildTarget.NoTarget, true, $"{IapProductsFile.Path} does not list the products, so {nameof(IapProductId)} is out of date: press Apply on the page.");
+                yield return new IapSetupDiagnostic("catalog.outdated", "The generated IAP product catalog is out of date. Apply product names on the IAP settings page.", BuildTarget.NoTarget, true, $"{IapProductsFile.Path} does not list the products, so {nameof(IapProductId)} is out of date: press Apply on the page.");
             }
 
             if (!applePrefixPattern.IsMatch(settings.ApplePrefix)) {
-                yield return new SettingsIssue(BuildTarget.iOS, true, "The Apple prefix takes letters, digits, '_', '.' and '-', as App Store product ids do.", fieldAsset: settings, fieldPath: nameof(IapSettings.applePrefix));
+                yield return new IapSetupDiagnostic("apple.prefix", "The Apple prefix contains unsupported characters.", BuildTarget.iOS, true, "The Apple prefix takes letters, digits, '_', '.' and '-', as App Store product ids do.", fieldPath: nameof(IapSettings.applePrefix));
             }
 
             if (settings.FakeStore) {
-                yield return new SettingsIssue(BuildTarget.NoTarget, false, "Fake Store is on: builds charge nothing and check no receipt. Turn it off before shipping.", "Turn off", () => TurnOffFakeStore(settings));
+                yield return new IapSetupDiagnostic("store.fake", "Fake Store is enabled: builds charge nothing and validate no receipts.", BuildTarget.NoTarget, false, "Fake Store is on: builds charge nothing and check no receipt. Turn it off before shipping.");
             } else if (settings.Products.Count > 0) {
                 if (settings.GooglePlayKey.Length == 0) {
-                    yield return new SettingsIssue(BuildTarget.Android, true, "The Google Play key is empty, so no purchase could be checked.", fieldAsset: settings, fieldPath: nameof(IapSettings.googlePlayKey));
+                    yield return new IapSetupDiagnostic("google.key-missing", "The Google Play licensing public key is missing.", BuildTarget.Android, true, "The Google Play key is empty, so no purchase could be checked.", fieldPath: nameof(IapSettings.googlePlayKey));
                 } else if (!IsPublicKey(settings.GooglePlayKey)) {
-                    yield return new SettingsIssue(BuildTarget.Android, true, "The Google Play key is not the base64 public key from Play Console > Monetization setup > Licensing.",
-                                                   fieldAsset: settings, fieldPath: nameof(IapSettings.googlePlayKey));
+                    yield return new IapSetupDiagnostic("google.key-invalid", "The Google Play licensing public key is invalid.", BuildTarget.Android, true, "The Google Play key is not the base64 public key from Play Console > Monetization setup > Licensing.",
+                                                   fieldPath: nameof(IapSettings.googlePlayKey));
                 }
-            }
-
-            static void TurnOffFakeStore(IapSettings settings) {
-                var serialized = new SerializedObject(settings);
-                serialized.FindProperty(nameof(IapSettings.fakeStore)).boolValue = false;
-                serialized.ApplyModifiedProperties();
             }
 
             static bool IsPublicKey(string key) {
@@ -240,18 +253,17 @@ namespace RiseOn.Iap.Editor {
                 }
             }
 
-            static bool InBuilds(Type type) {
-                playerAssemblies ??= new HashSet<string>(CompilationPipeline.GetAssemblies(AssembliesType.PlayerWithoutTestAssemblies).Select(assembly => assembly.name));
-                return playerAssemblies.Contains(type.Assembly.GetName().Name);
-            }
         }
 
-        // GetAssemblies takes some 150 ms and the page asks on every GUI event; a recompile reloads the domain, which
-        // clears this with the assemblies it lists.
-        private static HashSet<string> playerAssemblies;
+
+        private static void TurnOffFakeStore(IapSettings settings) {
+            var serialized = new SerializedObject(settings);
+            serialized.FindProperty(nameof(IapSettings.fakeStore)).boolValue = false;
+            serialized.ApplyModifiedProperties();
+        }
 
         /// <summary>The project's asset wherever it is, Resources or not; null when the project never saved one.</summary>
-        internal static IapSettings Find() => SettingsAssetUtils.Find<IapSettings>(IapSettings.ResourceName);
+        internal static IapSettings Find() => SettingsAssetUtility.Find<IapSettings>(IapSettings.ResourceName);
 
         internal const string AssetPath = "Assets/RiseOn/IAP/Resources/RiseOnIapSettings.asset";
         internal static IapSettings LoadOrCreate() {
@@ -266,7 +278,7 @@ namespace RiseOn.Iap.Editor {
         }
 
         private static void MoveSettings() {
-            var from = SettingsAssetUtils.FindPath<IapSettings>(IapSettings.ResourceName);
+            var from = SettingsAssetUtility.FindPath<IapSettings>(IapSettings.ResourceName);
             if (from == null) return;
             System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(AssetPath)!);
             AssetDatabase.Refresh();

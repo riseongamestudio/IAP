@@ -1,4 +1,4 @@
-﻿using RiseOn.Utils.Editor;
+﻿using RiseOn.Core.Editor;
 using Sirenix.OdinInspector.Editor;
 using Sirenix.Utilities.Editor;
 using UnityEditor;
@@ -23,7 +23,6 @@ namespace RiseOn.Iap.Editor {
         protected override void DrawPropertyLayout(GUIContent label) {
             var id      = Property.Children[nameof(IapSettings.Entry.id)];
             var type    = Property.Children[nameof(IapSettings.Entry.type)];
-            var granter = Property.Children[nameof(IapSettings.Entry.granter)];
             var asset   = (Object) Property.Tree.WeakTargets[0];
 
             // The id as a section's title field: as wide as its text, at least as wide as most ids need so that the list's ids line up, and never closer than the inset
@@ -57,7 +56,7 @@ namespace RiseOn.Iap.Editor {
             GUI.Label(idRect, new GUIContent("", text.Length == 0 ? "The id, as in the Play Console" : $"The id, as in the Play Console; {nameof(IapProductId)}.{IapProductsFile.Member(text)} in code"));
             SettingsFocus.Drawn(asset, id.UnityPropertyPath, idRect);
 
-            ChoiceFieldUtils.Enum(valueRect, type);
+            ChoiceFieldUtility.Enum(valueRect, type);
 
             // Odin's fade, as the Granter's own foldout and the page's sections open.
             // In by the arrow alone, so their arrows sit under the id: the drag handle already moves the whole row in.
@@ -67,7 +66,7 @@ namespace RiseOn.Iap.Editor {
                 GUILayout.BeginVertical();
                 GUIHelper.PushLabelWidth(EditorGUIUtility.labelWidth - Arrow);
                 // Other types keep a granter picked before, which the pack ignores, so a type changed back finds it again.
-                if (type.ValueEntry.WeakSmartValue is IapProductType.Consumable) granter.Draw(granterLabel);
+                if (type.ValueEntry.WeakSmartValue is IapProductType.Consumable) Property.Children[nameof(IapSettings.Entry.granter)].Draw(granterLabel);
 
                 FakeStore(this);
                 GUIHelper.PopLabelWidth();
