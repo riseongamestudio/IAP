@@ -1,19 +1,21 @@
 {
-    "name": "RiseOn.Iap.Tests",
-    "rootNamespace": "RiseOn.Iap.Tests",
-    "references": [
-        "RiseOn.Iap",
-        "RiseOn.Bootstrapper",
-        "UniTask",
-        "Unity.Purchasing",
-        "UnityEngine.UI"
-    ],
-    "optionalUnityReferences": [
-        "TestAssemblies"
-    ],
-    "defineConstraints": [
-        "ODIN_INSPECTOR",
-        "UNITY_INCLUDE_TESTS"
-    ],
-    "autoReferenced": false
+  "name": "RiseOn.Iap.Tests",
+  "rootNamespace": "RiseOn.Iap.Tests",
+  "references": [
+    "RiseOn.Iap",
+    "RiseOn.Bootstrap",
+    "UniTask",
+    "Unity.Purchasing",
+    "UnityEngine.UI"
+  ],
+  "optionalUnityReferences": [
+    "TestAssemblies"
+  ],
+  "defineConstraints": [
+    "ODIN_INSPECTOR",
+    "ODIN_INSPECTOR_4",
+    "ODIN_INSPECTOR_4_0"
+    "UNITY_INCLUDE_TESTS"
+  ],
+  "autoReferenced": false
 }
