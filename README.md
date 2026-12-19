@@ -132,3 +132,7 @@ See [CHANGELOG.md](CHANGELOG.md) for API changes and migration notes.
 
 [MIT](LICENSE.md).
 
+
+Git URL: https://github.com/riseongamestudio/IAP.git.
+Local directory: ile:D:/path/to/IAP.
+
