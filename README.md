@@ -53,7 +53,7 @@ add the package:
     }
   ],
   "dependencies": {
-    "com.riseon.iap": "8.0.13"
+    "com.riseon.iap": "8.0.14"
   }
 }
 ```
@@ -67,7 +67,7 @@ package from git URL** with:
 https://github.com/riseongamestudio/IAP.git
 ```
 
-    "com.riseon.iap": "8.0.13"
+    "com.riseon.iap": "8.0.14"
 
 ## Overview
 
