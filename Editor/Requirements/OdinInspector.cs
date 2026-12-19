@@ -1,3 +1,3 @@
 ﻿#if !ODIN_INSPECTOR_4_1
-#error RiseOn.IAP needs Odin Inspector
+#error RiseOn.Iap needs Odin Inspector
 #endif
