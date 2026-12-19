@@ -1,10 +1,12 @@
-﻿# Changelog
+# Changelog
 
 All notable changes to `com.riseon.iap` are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [8.0.8] - 2026-12-19
+
+- Publish the Odin Inspector 4.1 gate with the Unity 6000.7 dependency closure.
 
 ## [8.0.0] - 2026-12-18
 

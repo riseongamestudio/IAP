@@ -1,4 +1,4 @@
-﻿# RiseOn.Iap
+# RiseOn.Iap
 
 In-app purchases through Unity IAP 5 and `IapSdk`. Games define their catalog in
 **Project Settings > RiseOn > IAP**, choose an `IIapGranter` for each consumable,
@@ -20,12 +20,12 @@ and read non-consumable or subscription ownership through `Owns` and
 
 | Dependency | How it is installed | Used for |
 |---|---|---|
-| `com.riseon.bootstrap` 6.0.2 | Package Manager from `package.json` | Boot configuration and status |
+| `com.riseon.bootstrap` 6.0.11 | Package Manager from `package.json` | Boot configuration and status |
 | Unity 6000.7 | Unity Editor | Development and tests |
 | [Odin Inspector](https://odininspector.com) | Install the licensed SDK from the Asset Store | IAP settings UI |
 | `com.unity.purchasing` 5.4.3 | Package Manager from `package.json` | Unity IAP 5 |
 | `com.unity.modules.uielements` 1.0.0 | Unity built-in module | Fake Store UI Toolkit sheet |
-| `com.riseon.core` 8.0.0 | RiseOn registry from `package.json` | Shared settings and test helpers |
+| `com.riseon.core` 8.0.19 | RiseOn registry from `package.json` | Shared settings and test helpers |
 | `com.cysharp.unitask` 2.5.11 | OpenUPM from `package.json` | Async APIs |
 
 Odin is licensed software and must be installed in the project before opening the
@@ -53,7 +53,7 @@ add the package:
     }
   ],
   "dependencies": {
-    "com.riseon.iap": "8.0.0"
+    "com.riseon.iap": "8.0.8"
   }
 }
 ```
@@ -67,7 +67,7 @@ package from git URL** with:
 https://github.com/riseongamestudio/IAP.git
 ```
 
-**Local folder:** `"com.riseon.iap": "file:D:/path/to/IAP"`.
+**Local folder:** `"com.riseon.iap": "8.0.8"`.
 
 ## Overview
 
@@ -131,3 +131,4 @@ See [CHANGELOG.md](CHANGELOG.md) for API changes and migration notes.
 ## License
 
 [MIT](LICENSE.md).
+
