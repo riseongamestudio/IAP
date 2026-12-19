@@ -53,7 +53,7 @@ add the package:
     }
   ],
   "dependencies": {
-    "com.riseon.iap": "8.0.8"
+    "com.riseon.iap": "8.0.10"
   }
 }
 ```
@@ -67,7 +67,7 @@ package from git URL** with:
 https://github.com/riseongamestudio/IAP.git
 ```
 
-**Local folder:** `"com.riseon.iap": "8.0.8"`.
+**Local folder:** `"com.riseon.iap": "8.0.10"`.
 
 ## Overview
 
@@ -136,4 +136,8 @@ See [CHANGELOG.md](CHANGELOG.md) for API changes and migration notes.
 Git URL: https://github.com/riseongamestudio/IAP.git.
 Local directory: ile:D:/path/to/IAP.
 
+
+
+Git URL: https://github.com/riseongamestudio/IAP.git.
+Local directory: ile:D:/path/to/IAP.
 

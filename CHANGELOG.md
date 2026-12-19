@@ -1,3 +1,6 @@
+## [8.0.10] - 2026-12-19
+
+- Publish the Odin Inspector 4.1 gate with Unity 6000.7.
 # Changelog
 
 All notable changes to `com.riseon.iap` are recorded here. The format follows
