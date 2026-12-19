@@ -33,7 +33,7 @@ Add the RiseOn and OpenUPM registries to `Packages/manifest.json`, then add this
     { "name": "OpenUPM", "url": "https://package.openupm.com", "scopes": ["com.cysharp"] }
   ],
   "dependencies": {
-    "com.riseon.iap": "8.0.17"
+    "com.riseon.iap": "8.0.18"
   }
 }
 ```
