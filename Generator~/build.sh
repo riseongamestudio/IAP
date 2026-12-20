@@ -3,10 +3,10 @@
 # Microsoft.CodeAnalysis 4.3, which Unity's manual asks source generators to use. Run after editing the generator.
 set -e
 cd "$(dirname "$0")"
-UNITY="${UNITY:-C:/Program Files/Unity/Hub/Editor/6000.3.19f1/Editor}"
+UNITY="${UNITY:-C:/Program Files/Unity/Hub/Editor/6000.7.0f1/Editor}"
 NUGET="${NUGET:-$HOME/.nuget/packages}"
 mkdir -p ../Runtime/Generator
-"$UNITY/Data/NetCoreRuntime/dotnet.exe" exec "$UNITY/Data/DotNetSdkRoslyn/csc.dll" \
+"$UNITY/Data/DotNetSdk/dotnet.exe" exec "$UNITY/Data/DotNetSdk/sdk/10.0.303/Roslyn/bincore/csc.dll" \
   -nologo -nostdlib -noconfig -target:library -optimize+ -deterministic -langversion:9 \
   -out:../Runtime/Generator/RiseOnIapGenerator.dll \
   -reference:"$NUGET/netstandard.library/2.0.3/build/netstandard2.0/ref/netstandard.dll" \
