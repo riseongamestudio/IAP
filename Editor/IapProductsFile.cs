@@ -95,7 +95,8 @@ namespace RiseOn.Iap.Editor {
         /// <summary>Returns a safe refusal for headless catalog writes that would rename or remove generated members.</summary>
         internal static string HeadlessMutationProblem(IapSettings settings) {
             if (settings == null) throw new ArgumentNullException(nameof(settings));
-            var baseline = File.Exists(Path) ? FileText() : AppliedFile();
+            var baseline = FileText();
+            if (string.IsNullOrWhiteSpace(baseline)) baseline = AppliedFile();
             if (string.IsNullOrEmpty(baseline)) return null;
 
             var written = new Dictionary<int, string>();
@@ -118,7 +119,7 @@ namespace RiseOn.Iap.Editor {
             return "IAP catalog members changed (" + string.Join("; ", details) + "). Use the production refactor workflow in Project Settings > RiseOn > IAP before regenerating the catalog.";
 
             static string AppliedFile() {
-                var json = LoadAppliedJson();
+                var json = File.Exists(AppliedPath) ? File.ReadAllText(AppliedPath) : "";
                 if (string.IsNullOrEmpty(json)) return "";
                 try { return JsonUtility.FromJson<Applied>(json)?.file ?? ""; }
                 catch (ArgumentException error) { throw new InvalidOperationException("The applied IAP catalog snapshot is malformed. Repair it before applying through the headless action.", error); }
@@ -165,6 +166,11 @@ namespace RiseOn.Iap.Editor {
             Number(settings);
             if (!IsPending(settings)) return false;
 
+            if (IsCurrent(settings)) {
+                Remember(settings);
+                return true;
+            }
+
             Directory.CreateDirectory(System.IO.Path.GetDirectoryName(Path)!);
             File.WriteAllText(Path, Text(settings), new UTF8Encoding(false));
             Remember(settings);
@@ -201,7 +207,10 @@ namespace RiseOn.Iap.Editor {
         /// <summary>Keeps the products while the file matches them, so <see cref="Revert"/> can come back to them; the page calls it as it draws.</summary>
         internal static void Remember(IapSettings settings) {
             var json = Snapshot(settings);
-            if (json == LoadAppliedJson()) return;
+            if (File.Exists(AppliedPath) && File.ReadAllText(AppliedPath) == json) {
+                if (appliedJson != json) { appliedJson = json; applied = null; }
+                return;
+            }
 
             Directory.CreateDirectory(System.IO.Path.GetDirectoryName(AppliedPath)!);
             File.WriteAllText(AppliedPath, json, new UTF8Encoding(false));
@@ -240,6 +249,11 @@ namespace RiseOn.Iap.Editor {
 
         private static string FileText() {
             return File.Exists(Path) ? File.ReadAllText(Path) : "";
+        }
+
+        internal static void ReloadCheckpoint() {
+            appliedJson = null;
+            applied = null;
         }
 
         private static string LoadAppliedJson() {

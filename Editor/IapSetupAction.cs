@@ -12,11 +12,14 @@ namespace RiseOn.Iap.Editor {
         internal const string ApplyCatalog = "iap.catalog.apply";
 
         readonly IIapSetupBackend backend;
-        public ActionDescriptor Descriptor { get; }
+        public ActionDescriptor Descriptor {
+            get;
+        }
 
         internal IapSetupAction(string id) : this(id, new IapSetupBackend()) { }
         internal IapSetupAction(string id, IIapSetupBackend backend) {
-            if (id is not (Create or PreviewCatalog or ApplyCatalog)) throw new ArgumentException("Unknown IAP setup action.", nameof(id));
+            if (id is not (Create or PreviewCatalog or ApplyCatalog))
+                throw new ArgumentException("Unknown IAP setup action.", nameof(id));
             this.backend = backend ?? throw new ArgumentNullException(nameof(backend));
             Descriptor = new ActionDescriptor {
                 id = id,
@@ -34,7 +37,8 @@ namespace RiseOn.Iap.Editor {
             var revision = backend.Revision;
             var state = backend.State;
             var changes = backend.Preview(Descriptor.id);
-            if (revision != backend.Revision || state != backend.State) throw new InvalidOperationException("IAP authoring changed during preview. Preview again.");
+            if (revision != backend.Revision || state != backend.State)
+                throw new InvalidOperationException("IAP authoring changed during preview. Preview again.");
             return new ActionPlan {
                 actionId = Descriptor.id,
                 inputJson = inputJson ?? "{}",
@@ -51,25 +55,39 @@ namespace RiseOn.Iap.Editor {
         public ActionResult Apply(ActionPlan plan, string expectedRevision) {
             if (plan == null || string.IsNullOrEmpty(expectedRevision) || plan.revision != expectedRevision || expectedRevision != backend.Revision)
                 return Error("stalePlan", "IAP project revision changed. Preview again.");
-            if (plan.actionId != Descriptor.id) return Error("invalidInput", "The plan belongs to another action.");
-            try { ActionInput.Parse<EmptyActionInput>(plan.inputJson); }
-            catch (ArgumentException) { return Error("invalidInput", "IAP setup requires an empty JSON object."); }
+            if (plan.actionId != Descriptor.id)
+                return Error("invalidInput", "The plan belongs to another action.");
+            try {
+                ActionInput.Parse<EmptyActionInput>(plan.inputJson);
+            } catch (ArgumentException) {
+                return Error("invalidInput", "IAP setup requires an empty JSON object.");
+            }
             try {
                 if (string.IsNullOrEmpty(plan.preparationJson) || plan.preparationJson != backend.State)
                     return Error("stalePlan", "IAP authoring, catalog or local outputs changed. Preview again.");
-                if (Descriptor.id != PreviewCatalog && backend.Playing) return Error("unsupportedMode", "Change IAP settings outside Play mode.");
+                if (Descriptor.id != PreviewCatalog && backend.Playing)
+                    return Error("unsupportedMode", "Change IAP settings outside Play mode.");
                 var changes = backend.Preview(Descriptor.id);
                 if (expectedRevision != backend.Revision || plan.preparationJson != backend.State || !SameChanges(plan.changes, changes))
                     return Error("stalePlan", "IAP outputs changed after preview. Preview again.");
-                if (Descriptor.id == PreviewCatalog) return new ActionResult { status = "previewed", changes = changes };
-                if (changes.Count == 0) return new ActionResult { status = "noOp" };
+                if (Descriptor.id == PreviewCatalog)
+                    return new ActionResult { status = "previewed", changes = changes };
+                if (changes.Count == 0)
+                    return new ActionResult { status = "noOp" };
                 backend.Apply(Descriptor.id);
                 return new ActionResult {
-                    status = "applied", changed = true, changes = backend.Readback(changes), requiresRecompile = changes.Any(change => string.Equals(change.path, IapProductsFile.Path, StringComparison.OrdinalIgnoreCase))
+                    status = "applied",
+                    changed = true,
+                    changes = backend.Readback(changes),
+                    requiresRecompile = changes.Any(change => string.Equals(change.path, IapProductsFile.Path, StringComparison.OrdinalIgnoreCase))
                 };
-            } catch (InvalidOperationException) { return Error("needsInput", "IAP setup needs valid authored settings. Review the catalog and preview again; product renames/removals use the production refactor workflow."); }
-            catch (IOException) { return Error("writeFailed", "IAP setup could not write its project files. Check file access and preview again."); }
-            catch (UnauthorizedAccessException) { return Error("writeFailed", "IAP setup files are not writable. Check file access and preview again."); }
+            } catch (InvalidOperationException) {
+                return Error("needsInput", "IAP setup needs valid authored settings. Review the catalog and preview again; product renames/removals use the production refactor workflow.");
+            } catch (IOException) {
+                return Error("writeFailed", "IAP setup could not write its project files. Check file access and preview again.");
+            } catch (UnauthorizedAccessException) {
+                return Error("writeFailed", "IAP setup files are not writable. Check file access and preview again.");
+            }
         }
 
         static bool SameChanges(List<FileChange> first, List<FileChange> second) => first != null && second != null && first.Count == second.Count && first.Zip(second,
@@ -78,9 +96,15 @@ namespace RiseOn.Iap.Editor {
     }
 
     internal interface IIapSetupBackend {
-        string Revision { get; }
-        string State { get; }
-        bool Playing { get; }
+        string Revision {
+            get;
+        }
+        string State {
+            get;
+        }
+        bool Playing {
+            get;
+        }
         List<FileChange> Preview(string id);
         void Apply(string id);
         List<FileChange> Readback(List<FileChange> changes);

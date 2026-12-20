@@ -16,9 +16,12 @@ namespace RiseOn.Iap.Tests {
                 File.WriteAllText(IapProductsFile.Path, "1234 Coins\n5678 OldProduct\n");
                 settings.EditableProducts[0] = new IapSettings.Entry(1234, "renamed", IapProductType.Consumable, .99f);
 
-                var error = Assert.Throws<System.InvalidOperationException>(() => IapProductsFile.HeadlessMutationProblem(settings));
-                StringAssert.Contains("production refactor workflow", error.Message);
-                Assert.That(File.ReadAllText(IapProductsFile.Path), Does.Contain("Coins"));
+                var original = File.ReadAllBytes(IapProductsFile.Path);
+                var problem = IapProductsFile.HeadlessMutationProblem(settings);
+                StringAssert.Contains("production refactor workflow", problem);
+                StringAssert.Contains("renames", problem);
+                StringAssert.Contains("removed products", problem);
+                CollectionAssert.AreEqual(original, File.ReadAllBytes(IapProductsFile.Path));
             } finally { Object.DestroyImmediate(settings); }
         }
 

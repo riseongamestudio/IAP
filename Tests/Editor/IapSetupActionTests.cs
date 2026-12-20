@@ -18,12 +18,21 @@ namespace RiseOn.Iap.Tests {
             public string Revision => revision;
             public string State => state;
             public bool Playing => playing;
-            public List<FileChange> Preview(string id) { previewing?.Invoke(); return changes.Select(change => new FileChange(change.path, change.beforeHash, change.afterHash, change.operation)).ToList(); }
-            public void Apply(string id) { writes++; if (failure != null) throw failure; }
+            public List<FileChange> Preview(string id) {
+                previewing?.Invoke();
+                return changes.Select(change => new FileChange(change.path, change.beforeHash, change.afterHash, change.operation)).ToList();
+            }
+            public void Apply(string id) {
+                writes++;
+                if (failure != null)
+                    throw failure;
+            }
             public List<FileChange> Readback(List<FileChange> entries) => entries;
         }
 
-        [TestCase(IapSetupAction.Create)] [TestCase(IapSetupAction.PreviewCatalog)] [TestCase(IapSetupAction.ApplyCatalog)]
+        [TestCase(IapSetupAction.Create)]
+        [TestCase(IapSetupAction.PreviewCatalog)]
+        [TestCase(IapSetupAction.ApplyCatalog)]
         public void DiscoveryRegistersTypedHeadlessActions(string id) {
             Assert.That(ProviderRegistry.TryGetAction(id, out var action), Is.True);
             Assert.That(action, Is.InstanceOf<ITypedCoreAction>());
@@ -32,8 +41,10 @@ namespace RiseOn.Iap.Tests {
             Assert.That(action.Descriptor.inputSchema, Is.EqualTo("{}"));
         }
 
-        [Test] public void PreviewListsCatalogAndApplyDelegatesOnceWithoutStoreCalls() {
-            var backend = new Backend(); var action = new IapSetupAction(IapSetupAction.ApplyCatalog, backend);
+        [Test]
+        public void PreviewListsCatalogAndApplyDelegatesOnceWithoutStoreCalls() {
+            var backend = new Backend();
+            var action = new IapSetupAction(IapSetupAction.ApplyCatalog, backend);
             var plan = action.Preview("{}");
             var result = action.Apply(plan, plan.revision);
             Assert.That(result.status, Is.EqualTo("applied"));
@@ -41,41 +52,60 @@ namespace RiseOn.Iap.Tests {
             Assert.That(backend.writes, Is.EqualTo(1));
         }
 
-        [Test] public void CatalogPreviewIsReadOnly() {
-            var backend = new Backend(); var action = new IapSetupAction(IapSetupAction.PreviewCatalog, backend);
+        [Test]
+        public void CatalogPreviewIsReadOnly() {
+            var backend = new Backend();
+            var action = new IapSetupAction(IapSetupAction.PreviewCatalog, backend);
             var result = action.Apply(action.Preview("{}"), backend.revision);
             Assert.That(result.status, Is.EqualTo("previewed"));
             Assert.That(result.changed, Is.False);
             Assert.That(backend.writes, Is.Zero);
         }
 
-        [Test] public void CurrentCatalogIsAccurateNoOp() {
-            var backend = new Backend { changes = new List<FileChange>() }; var action = new IapSetupAction(IapSetupAction.ApplyCatalog, backend);
-            var plan = action.Preview("{}"); var result = action.Apply(plan, plan.revision);
+        [Test]
+        public void CurrentCatalogIsAccurateNoOp() {
+            var backend = new Backend { changes = new List<FileChange>() };
+            var action = new IapSetupAction(IapSetupAction.ApplyCatalog, backend);
+            var plan = action.Preview("{}");
+            var result = action.Apply(plan, plan.revision);
             Assert.That(result.status, Is.EqualTo("noOp"));
             Assert.That(result.changed, Is.False);
             Assert.That(backend.writes, Is.Zero);
         }
 
-        [TestCase("revision")] [TestCase("authoring")] [TestCase("output")] [TestCase("tampered-list")]
+        [TestCase("revision")]
+        [TestCase("authoring")]
+        [TestCase("output")]
+        [TestCase("tampered-list")]
         public void StalePlansCannotWrite(string change) {
-            var backend = new Backend(); var action = new IapSetupAction(IapSetupAction.ApplyCatalog, backend); var plan = action.Preview("{}");
-            if (change == "revision") backend.revision = "edited";
-            if (change == "authoring") backend.state = "edited";
-            if (change == "output") backend.changes[0].beforeHash = "same-length-edit";
-            if (change == "tampered-list") plan.changes.Clear();
+            var backend = new Backend();
+            var action = new IapSetupAction(IapSetupAction.ApplyCatalog, backend);
+            var plan = action.Preview("{}");
+            if (change == "revision")
+                backend.revision = "edited";
+            if (change == "authoring")
+                backend.state = "edited";
+            if (change == "output")
+                backend.changes[0].beforeHash = "same-length-edit";
+            if (change == "tampered-list")
+                plan.changes.Clear();
             Assert.That(action.Apply(plan, plan.revision).status, Is.EqualTo("stalePlan"));
             Assert.That(backend.writes, Is.Zero);
         }
 
-        [Test] public void PlayModeRefusesMutation() {
-            var backend = new Backend { playing = true }; var action = new IapSetupAction(IapSetupAction.ApplyCatalog, backend); var plan = action.Preview("{}");
+        [Test]
+        public void PlayModeRefusesMutation() {
+            var backend = new Backend { playing = true };
+            var action = new IapSetupAction(IapSetupAction.ApplyCatalog, backend);
+            var plan = action.Preview("{}");
             Assert.That(action.Apply(plan, plan.revision).status, Is.EqualTo("unsupportedMode"));
             Assert.That(backend.writes, Is.Zero);
         }
 
-        [Test] public void SafetyErrorsAreSanitized() {
-            var backend = new Backend { failure = new InvalidOperationException("PRIVATE PRODUCT") }; var action = new IapSetupAction(IapSetupAction.ApplyCatalog, backend);
+        [Test]
+        public void SafetyErrorsAreSanitized() {
+            var backend = new Backend { failure = new InvalidOperationException("PRIVATE PRODUCT") };
+            var action = new IapSetupAction(IapSetupAction.ApplyCatalog, backend);
             var result = action.Apply(action.Preview("{}"), backend.revision);
             Assert.That(result.status, Is.EqualTo("needsInput"));
             StringAssert.DoesNotContain("PRIVATE", result.message);

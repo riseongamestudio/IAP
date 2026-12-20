@@ -9,7 +9,7 @@
   },
   "dependencies": {
     "com.unity.purchasing": "5.4.3",
-    "com.riseon.core": "8.0.19",
+    "com.riseon.core": "8.0.21",
     "com.cysharp.unitask": "2.5.11",
     "com.unity.modules.uielements": "1.0.0",
     "com.riseon.bootstrap": "6.0.11"
