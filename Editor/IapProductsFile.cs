@@ -24,7 +24,7 @@ namespace RiseOn.Iap.Editor {
         private static readonly Regex productIdPattern = new("^[a-z0-9][a-z0-9_.]{0,39}$");
 
         // The products as they were the last time the page saw them match the file, for Revert. In Library, as only this machine kept them.
-        private const string AppliedPath = "Library/RiseOn/IapProductsApplied.json";
+        internal const string AppliedPath = "Library/RiseOn/IapProductsApplied.json";
 
         private static string  appliedJson;
         private static Applied applied;
@@ -84,10 +84,46 @@ namespace RiseOn.Iap.Editor {
         /// <summary>The file says what the products say.</summary>
         internal static bool IsCurrent(IapSettings settings) => FileText() == Text(settings);
 
+        /// <summary>Whether the local applied checkpoint contains this exact authored catalog.</summary>
+        internal static bool IsSnapshotCurrent(IapSettings settings) => File.Exists(AppliedPath) && Snapshot(settings) == LoadAppliedJson();
+
         /// <summary>Authoring differs from the applied snapshot or cannot be generated, including invalid edits.</summary>
         internal static bool IsPending(IapSettings settings) => !IsCurrent(settings) || !CanApply(settings) || RevertProblem() == null && Snapshot(settings) != LoadAppliedJson();
 
         internal static bool CanApply(IapSettings settings) => !Issues(settings).Any();
+
+        /// <summary>Returns a safe refusal for headless catalog writes that would rename or remove generated members.</summary>
+        internal static string HeadlessMutationProblem(IapSettings settings) {
+            if (settings == null) throw new ArgumentNullException(nameof(settings));
+            var baseline = File.Exists(Path) ? FileText() : AppliedFile();
+            if (string.IsNullOrEmpty(baseline)) return null;
+
+            var written = new Dictionary<int, string>();
+            foreach (var line in baseline.Split('\n')) {
+                if (string.IsNullOrWhiteSpace(line)) continue;
+                var parts = line.TrimEnd('\r').Split(' ');
+                if (parts.Length != 2 || !int.TryParse(parts[0], out var number) || number <= 0 || !written.TryAdd(number, parts[1].Trim()))
+                    return "The existing IAP product catalog is malformed. Repair it before applying through the headless action.";
+            }
+
+            var current = settings.Products.Where(entry => entry.Number > 0).ToDictionary(entry => entry.Number, entry => Member(entry.Id));
+            var renames = written.Where(pair => current.TryGetValue(pair.Key, out var member) && member != pair.Value)
+                .Select(pair => $"{pair.Value} -> {current[pair.Key]}").ToArray();
+            var removals = written.Where(pair => !current.ContainsKey(pair.Key)).Select(pair => pair.Value).ToArray();
+            if (renames.Length is 0 && removals.Length is 0) return null;
+
+            var details = new List<string>();
+            if (renames.Length > 0) details.Add("renames: " + string.Join(", ", renames));
+            if (removals.Length > 0) details.Add("removed products: " + string.Join(", ", removals));
+            return "IAP catalog members changed (" + string.Join("; ", details) + "). Use the production refactor workflow in Project Settings > RiseOn > IAP before regenerating the catalog.";
+
+            static string AppliedFile() {
+                var json = LoadAppliedJson();
+                if (string.IsNullOrEmpty(json)) return "";
+                try { return JsonUtility.FromJson<Applied>(json)?.file ?? ""; }
+                catch (ArgumentException error) { throw new InvalidOperationException("The applied IAP catalog snapshot is malformed. Repair it before applying through the headless action.", error); }
+            }
+        }
 
         // A single synchronous page read. Actions and build checks keep their fresh existing gates.
         internal sealed class PageState {
@@ -124,15 +160,16 @@ namespace RiseOn.Iap.Editor {
         /// <summary>
         /// Numbers the products and writes the catalog after an explicit Apply; this never refactors scripts.
         /// </summary>
-        internal static void Sync(IapSettings settings) {
-            if (!CanApply(settings)) return;
+        internal static bool Sync(IapSettings settings) {
+            if (!CanApply(settings)) return false;
             Number(settings);
-            if (!IsPending(settings)) return;
+            if (!IsPending(settings)) return false;
 
             Directory.CreateDirectory(System.IO.Path.GetDirectoryName(Path)!);
             File.WriteAllText(Path, Text(settings), new UTF8Encoding(false));
             Remember(settings);
             AssetDatabase.Refresh();
+            return true;
 
             static void Number(IapSettings settings) {
                 var asset    = new SerializedObject(settings);
