@@ -33,7 +33,7 @@ Add the RiseOn and OpenUPM registries to `Packages/manifest.json`, then add this
     { "name": "OpenUPM", "url": "https://package.openupm.com", "scopes": ["com.cysharp"] }
   ],
   "dependencies": {
-    "com.riseon.iap": "8.0.19"
+    "com.riseon.iap": "8.0.20"
   }
 }
 ```
@@ -41,6 +41,14 @@ Add the RiseOn and OpenUPM registries to `Packages/manifest.json`, then add this
 
 Use https://github.com/riseongamestudio/IAP.git for a Git installation.
 Use file:D:/path/to/IAP for a local package-folder installation.
+
+## Headless Core actions
+
+The package registers typed Core actions for project-owned IAP authoring. They never contact a store, call `IapSdk`, purchase anything or open a modal:
+
+- `iap.settings.create` creates `Assets/RiseOn/IAP/Resources/RiseOnIapSettings.asset` when absent and refuses occupied paths.
+- `iap.catalog.preview` validates the authored catalog and returns the generated catalog/checkpoint diff without writing.
+- `iap.catalog.apply` rechecks revision, authoring state and outputs before invoking the official catalog writer. Current outputs return `noOp`; product renames/removals fail closed and require the Project Settings refactor workflow.
 
 ## Overview
 

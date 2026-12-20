@@ -52,7 +52,13 @@ namespace RiseOn.Iap.Editor {
 
     [InitializeOnLoad]
     internal static class IapAiRegistration {
-        static IapAiRegistration() => ProviderRegistry.Register(new IapIssueProvider());
+        static IapAiRegistration() {
+            var actions = new List<ICoreAction>();
+            ProviderRegistry.Register<EmptyActionInput>(new IapSetupAction(IapSetupAction.Create), actions);
+            ProviderRegistry.Register<EmptyActionInput>(new IapSetupAction(IapSetupAction.PreviewCatalog), actions);
+            ProviderRegistry.Register<EmptyActionInput>(new IapSetupAction(IapSetupAction.ApplyCatalog), actions);
+            ProviderRegistry.Register(new IapIssueProvider(), actions.ToArray());
+        }
     }
 
     internal sealed class IapIssueProvider : IIssueProvider {
