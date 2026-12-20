@@ -1,5 +1,11 @@
 # Change log
 
+## [8.0.19] - 2026-12-20
+
+- Build the source generator with Unity 6000.7.0f1's DotNetSdk Roslyn compiler path.
+- Remove the pre-6.7 FakeStore EntityId compatibility branch.
+- Pin the reusable RiseOn tooling workflows to f1e29294282e631523e2fdf76ae2eb377dcba9ce.
+
 ## [8.0.18] - 2026-12-19
 
 - Publish the Unity 6000.7 and Odin Inspector 4.1 package contract.

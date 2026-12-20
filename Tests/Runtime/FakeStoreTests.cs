@@ -21,11 +21,7 @@ namespace RiseOn.Iap.Tests {
         private HashSet<ulong> existingEvents;
         private HashSet<ulong> existingSheets;
 
-#if UNITY_6000_7_OR_NEWER
         private static ulong EntityKey(Object value) => UnityEngine.EntityId.ToULong(value.GetEntityId());
-#else
-        private static ulong EntityKey(Object value) => unchecked((uint)value.GetInstanceID());
-#endif
 
         [UnitySetUp]
         public IEnumerator PreserveGameObjects() {
