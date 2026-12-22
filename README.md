@@ -14,23 +14,28 @@ In-app purchases through Unity IAP and `IapSdk` for Unity 6000.7.
 
 ## Requirements
 
-- Unity 6000.7.0f1.
-- Odin Inspector 4.1.0.0 with the `ODIN_INSPECTOR_4_1` symbol.
-- `com.riseon.core` 8.0.19.
-- `com.riseon.bootstrap` 6.0.11.
-- `com.unity.purchasing` 5.4.3.
-- `com.cysharp.unitask` 2.5.11.
+| Dependency | Installation | Purpose |
+|---|---|---|
+| Unity 6000.7.0f1 or newer | Unity Hub | Editor and builds |
+| [Odin Inspector](https://odininspector.com) 4.1 | By hand from the Asset Store, before this package | Editor controls; every RiseOn package requires it |
+| `com.unity.purchasing` | Automatic, Unity registry | Unity IAP |
+| `com.riseon.core` | Automatic, RiseOn registry | Editor controls |
+| `com.cysharp.unitask` | Automatic, OpenUPM registry | Async API |
+| `com.unity.modules.uielements` | Automatic, built into Unity | Fake store dialog |
+| `com.riseon.bootstrap` | Automatic, RiseOn registry | Boot steps and startup order |
+
+The `ODIN_INSPECTOR_4_1` scripting symbol must be defined.
 
 ## Installation
 
-Add the RiseOn and OpenUPM registries to `Packages/manifest.json`, then add this package.
+Install Odin Inspector first. Then add this to `Packages/manifest.json`. Keep the registries and packages the project already has.
 
 <!-- riseon:self-install -->
 ```json
 {
   "scopedRegistries": [
     { "name": "RiseOn", "url": "https://upm.riseongamestudio.com", "scopes": ["com.riseon"] },
-    { "name": "OpenUPM", "url": "https://package.openupm.com", "scopes": ["com.cysharp"] }
+    { "name": "OpenUPM", "url": "https://package.openupm.com", "scopes": ["com.cysharp", "com.annulusgames"] }
   ],
   "dependencies": {
     "com.riseon.iap": "8.0.20"
@@ -39,8 +44,9 @@ Add the RiseOn and OpenUPM registries to `Packages/manifest.json`, then add this
 ```
 <!-- /riseon:self-install -->
 
-Use https://github.com/riseongamestudio/IAP.git for a Git installation.
-Use file:D:/path/to/IAP for a local package-folder installation.
+Git: in Package Manager, choose **Add package from git URL** and enter `https://github.com/riseongamestudio/IAP.git`. Keep the registries above: the dependencies come from them.
+
+Local: set the dependency to a `file:` path, `"com.riseon.iap": "file:D:/path/to/IAP"`. Keep the registries above: the dependencies come from them.
 
 ## Headless Core actions
 
