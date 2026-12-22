@@ -91,6 +91,7 @@ namespace RiseOn.Iap.Editor {
             if (PlayerAssemblyGraph.TryGet(AssembliesType.PlayerWithoutTestAssemblies, out var graph, out var error))
                 SettingsIssue.Draw(Issues(settings, true, graph, catalog));
             else if (error != null) EditorGUILayout.HelpBox(error, MessageType.Error);
+            RiseOn.Bootstrap.Editor.BootSettingsNavigation.DrawLink(IapSdk.Boot);
             DrawApply(settings, catalog.Length == 0);
 
             tree.Draw(settings);
