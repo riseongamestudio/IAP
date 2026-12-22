@@ -4,6 +4,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using System.Threading;
 using RiseOn.Bootstrap;
+using RiseOn.Core;
 using Cysharp.Threading.Tasks;
 using UnityEngine;
 using UnityEngine.Purchasing;
@@ -131,6 +132,7 @@ namespace RiseOn.Iap {
             }
 
             var current = running = new Running(Settings.StoreId(entry.Id));
+            using var leave = PlannedLeave.Begin();
             store.PurchaseProduct(product);
             return await current.Source.Task;
         }
@@ -139,24 +141,25 @@ namespace RiseOn.Iap {
         /// Asks the store again for every non-consumable and subscription the account owns, for the App Store's required Restore button.<br/>
         /// What comes back is owned again, and what the store no longer holds stops being; false when the store could not answer.
         /// </summary>
-        public static UniTask<bool> RestoreAsync() {
+        public static async UniTask<bool> RestoreAsync() {
             EnsureInitialized();
             if (!ready) throw new InvalidOperationException("Wait for IapSdk.WaitUntilReadyAsync before restoring purchases.");
-            if (store == null) return UniTask.FromResult(false);
+            if (store == null) return false;
 
             // Unity IAP routes no restore to a custom store. The fake store's purchases come back confirmed, as Google Play's do.
             if (fakeStore != null) {
                 store.FetchPurchases();
-                return UniTask.FromResult(true);
+                return true;
             }
 
             // Unity IAP fetches the purchases once a restore is done, which reads the ownership again.
             var source = new UniTaskCompletionSource<bool>();
+            using var leave = PlannedLeave.Begin(); // iOS can ask for the Apple account password.
             store.RestoreTransactions((done, error) => {
                 if (!done) Debug.LogWarning($"{nameof(IapSdk)}: restore failed; the store did not complete restoration.");
                 source.TrySetResult(done);
             });
-            return source.Task;
+            return await source.Task;
         }
 
         internal static async Task<bool> InitializeAsync(CancellationToken token) {
