@@ -1,5 +1,9 @@
 # Change log
 
+## [Unreleased]
+
+- `IapSdk.Owns` keeps the store's last answer on this device until the store answers again, so an offline or failing store no longer takes "remove ads" and subscriptions away from paying players.
+
 ## [8.0.20] - 2026-12-20
 
 - Add typed headless Core actions for IAP settings creation and catalog preview/apply. Actions validate project-owned files, refuse product renames/removals without the production refactor workflow, and never call a store or purchase service.

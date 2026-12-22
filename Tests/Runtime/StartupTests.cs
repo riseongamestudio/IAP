@@ -18,8 +18,11 @@ namespace RiseOn.Iap.Tests {
         private const BindingFlags Flags = BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public;
         private IapSettings fixture;
         private object previousSettings;
+        private string previousOwned;
 
         [SetUp] public void SetUp() {
+            previousOwned = PlayerPrefs.GetString("RiseOn.Iap.Owned", null);
+            PlayerPrefs.DeleteKey("RiseOn.Iap.Owned");
             IapSdk.ResetStatics();
             ResetStoreServices();
             fixture = ScriptableObject.CreateInstance<IapSettings>();
@@ -32,6 +35,24 @@ namespace RiseOn.Iap.Tests {
             IapSdk.ResetStatics();
             UnityEngine.Object.DestroyImmediate(fixture);
             typeof(IapSettings).GetField("current", Flags).SetValue(null, previousSettings);
+            if (string.IsNullOrEmpty(previousOwned)) PlayerPrefs.DeleteKey("RiseOn.Iap.Owned"); else PlayerPrefs.SetString("RiseOn.Iap.Owned", previousOwned);
+        }
+
+        [UnityTest] public IEnumerator OwnershipSurvivesAStoreThatCannotAnswer() {
+            PlayerPrefs.SetString("RiseOn.Iap.Owned", "startup_probe");
+            var store = new TestStore { holdPurchases = true };
+            UnityIAPServices.AddNewCustomStore(store); UnityIAPServices.StoreController(IapFakeStore.Name);
+            var changes = new List<bool>(); IapSdk.OwnershipChanged += (_, value) => changes.Add(value);
+            var run = IapSdk.Boot.ExecuteAsync(null, default);
+            while (!run.IsCompleted) yield return null;
+            Assert.That(IapSdk.Owns((IapProductId)1206), Is.True, "The last answer holds while the store is silent.");
+            store.FailPurchases(); yield return null;
+            Assert.That(IapSdk.IsReady, Is.True); Assert.That(IapSdk.Owns((IapProductId)1206), Is.True, "A failed fetch is not a refund.");
+            Assert.That(changes, Is.Empty);
+            store.AnswerPurchases(); yield return null;
+            Assert.That(IapSdk.Owns((IapProductId)1206), Is.False, "The store's answer replaces the record.");
+            Assert.That(changes, Is.EqualTo(new[] { false }));
+            Assert.That(PlayerPrefs.GetString("RiseOn.Iap.Owned", ""), Is.Empty);
         }
 
         [UnityTest] public IEnumerator TerminalFailureThenRetryConnectsThroughTheSdk() {
@@ -633,6 +654,7 @@ namespace RiseOn.Iap.Tests {
             }
             public override void FetchPurchases() { if (!holdPurchases) AnswerPurchases(); }
             public void AnswerPurchases() { PurchaseFetchCallback.OnAllPurchasesRetrieved(new List<Order>()); }
+            public void FailPurchases() { PurchaseFetchCallback.OnPurchasesRetrievalFailed(new PurchasesFetchFailureDescription(PurchasesFetchFailureReason.Unknown, "Test outage")); }
             private ICart pending;
             public override void Purchase(ICart cart) { pending = cart; }
             public void Defer(string transaction) {
