@@ -7,6 +7,7 @@
 - `IapSdk.Owns` keeps the store's last answer on this device until the store answers again, so an offline or failing store no longer takes "remove ads" and subscriptions away from paying players.
 - An exception thrown by the game's granter or event handler is logged in full.
 - The link to Bootstrap is the shared one, in the same place on every settings page.
+- The Android library compiles with the game's own SDK version, so a fresh Unity install needs no extra Android platform.
 
 ## [8.0.20] - 2026-12-20
 
