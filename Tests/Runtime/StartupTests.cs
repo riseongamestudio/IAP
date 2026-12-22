@@ -8,6 +8,7 @@ using System.Threading.Tasks;
 using NUnit.Framework;
 using Cysharp.Threading.Tasks;
 using RiseOn.Bootstrap;
+using RiseOn.Core;
 using UnityEngine;
 using UnityEngine.Purchasing;
 using UnityEngine.Purchasing.Extension;
@@ -77,7 +78,6 @@ namespace RiseOn.Iap.Tests {
                 Assert.That(result.Failure.Message, Does.Contain("startup terminal failure"));
                 Assert.That(native.attempts, Is.EqualTo(1));
                 Assert.That(IapSdk.IsReady, Is.False);
-                Assert.Throws<InvalidOperationException>(() => IapSdk.WaitUntilReadyAsync());
                 native.fail = false;
                 result = await IapSdk.Boot.RecoverAsync(BootAction.Retry, null, default);
                 Assert.That(result.Outcome, Is.EqualTo(BootOutcome.Succeeded));
@@ -126,8 +126,7 @@ namespace RiseOn.Iap.Tests {
                 Assert.That(errors, Is.Empty);
 
                 static async Task ReadWhenReady() {
-                    await IapSdk.WaitUntilReadyAsync();
-                    Assert.That(IapSdk.IsReady, Is.True);
+                    await UniTask.WaitUntil(() => IapSdk.IsReady);
                     IapSdk.Product((IapProductId)1206);
                     IapSdk.Owns((IapProductId)1206);
                 }
@@ -175,10 +174,8 @@ namespace RiseOn.Iap.Tests {
                     Assert.That((await newBoot).Outcome, Is.EqualTo(BootOutcome.Succeeded));
                 }
                 Assert.That(newStore.productFetches, Is.EqualTo(1), "The new store must retain its connection listener.");
-                var ready = IapSdk.WaitUntilReadyAsync();
-                Assert.That(ready.Status, Is.EqualTo(Cysharp.Threading.Tasks.UniTaskStatus.Pending));
+                Assert.That(IapSdk.IsReady, Is.False);
                 newStore.AnswerPurchases();
-                await ready;
                 Assert.That(IapSdk.IsReady, Is.True);
                 IapSdk.Product((IapProductId)1206);
                 IapSdk.Owns((IapProductId)1206);
@@ -210,7 +207,7 @@ namespace RiseOn.Iap.Tests {
                 UnityIAPServices.AddNewCustomStore(native);
                 UnityIAPServices.StoreController(IapFakeStore.Name);
                 Assert.That((await IapSdk.Boot.ExecuteAsync(null, default)).Outcome, Is.EqualTo(BootOutcome.Succeeded));
-                await IapSdk.WaitUntilReadyAsync();
+                await UniTask.WaitUntil(() => IapSdk.IsReady);
                 const IapProductId id = (IapProductId)1206;
                 var product = IapSdk.Product(id);
                 Assert.That(product.Description, Is.EqualTo("Localized probe"));
@@ -225,7 +222,7 @@ namespace RiseOn.Iap.Tests {
                 var purchase = IapSdk.PurchaseAsync(id);
                 Assert.That(IapSdk.IsPurchasing, Is.True);
                 native.Defer("probe-transaction");
-                Assert.That(await purchase, Is.EqualTo(IapResult.Deferred));
+                Assert.That((await purchase).Code, Is.EqualTo(IapCode.Deferred));
                 events.Add("returned");
                 native.Defer("probe-transaction");
                 Assert.That(events, Is.EqualTo(new[] { "deferred", "returned" }));
@@ -237,7 +234,7 @@ namespace RiseOn.Iap.Tests {
                 Assert.That(IapSdk.IsPurchasing || IapSdk.Owns(id), Is.False);
                 var second = IapSdk.PurchaseAsync(id);
                 native.Defer("");
-                Assert.That(await second, Is.EqualTo(IapResult.Deferred));
+                Assert.That((await second).Code, Is.EqualTo(IapCode.Deferred));
                 Assert.That(observed.TransactionId, Is.Empty);
                 Assert.That(events, Is.EqualTo(new[] { "deferred", "returned", "deferred" }));
                 IapSdk.ResetStatics();
@@ -255,12 +252,12 @@ namespace RiseOn.Iap.Tests {
                 UnityIAPServices.AddNewCustomStore(first);
                 UnityIAPServices.StoreController(IapFakeStore.Name);
                 await IapSdk.Boot.ExecuteAsync(null, default);
-                await IapSdk.WaitUntilReadyAsync();
+                await UniTask.WaitUntil(() => IapSdk.IsReady);
                 string saved = null;
                 IapSdk.Deferred += order => saved = order.TransactionId;
                 var purchase = IapSdk.PurchaseAsync((IapProductId)1206);
                 first.Defer("test-store-token");
-                Assert.That(await purchase, Is.EqualTo(IapResult.Deferred));
+                Assert.That((await purchase).Code, Is.EqualTo(IapCode.Deferred));
                 Assert.That(saved, Is.EqualTo("test-store-token"));
                 IapSdk.ResetStatics();
                 ResetStoreServices();
@@ -270,7 +267,7 @@ namespace RiseOn.Iap.Tests {
                 var confirmations = new List<IapPurchase>();
                 IapSdk.Purchased += confirmations.Add;
                 await IapSdk.Boot.ExecuteAsync(null, default);
-                await IapSdk.WaitUntilReadyAsync();
+                await UniTask.WaitUntil(() => IapSdk.IsReady);
                 next.Approve(first);
                 Assert.That(confirmations, Is.Empty, "Approval and sending confirmation are not a confirmed purchase.");
                 next.Confirm();
@@ -325,7 +322,7 @@ namespace RiseOn.Iap.Tests {
                 UnityIAPServices.AddNewCustomStore(oldStore);
                 UnityIAPServices.StoreController(IapFakeStore.Name);
                 await IapSdk.Boot.ExecuteAsync(null, default);
-                await IapSdk.WaitUntilReadyAsync();
+                await UniTask.WaitUntil(() => IapSdk.IsReady);
                 oldGrant = (HeldGranter)((IapSettings)typeof(IapSdk).GetField("settings", Flags).GetValue(null)).Products[0].Granter;
                 var oldPurchase = IapSdk.PurchaseAsync((IapProductId)1206);
                 oldStore.Approve(oldStore);
@@ -341,7 +338,7 @@ namespace RiseOn.Iap.Tests {
                 var events = 0;
                 IapSdk.Purchased += _ => events++;
                 await IapSdk.Boot.ExecuteAsync(null, default);
-                await IapSdk.WaitUntilReadyAsync();
+                await UniTask.WaitUntil(() => IapSdk.IsReady);
                 nextGrant = (HeldGranter)((IapSettings)typeof(IapSdk).GetField("settings", Flags).GetValue(null)).Products[0].Granter;
                 var nextPurchase = IapSdk.PurchaseAsync((IapProductId)1206);
                 nextStore.Approve(nextStore); // Same token: old completion must not touch the new handling entry.
@@ -356,7 +353,7 @@ namespace RiseOn.Iap.Tests {
                 nextStore.Approve(nextStore);
                 Assert.That(nextGrant.calls, Is.EqualTo(1), "The old failed grant must not remove the next session's handling entry.");
                 nextGrant.source.TrySetResult();
-                Assert.That(await nextPurchase, Is.EqualTo(IapResult.Purchased));
+                Assert.That((await nextPurchase).Code, Is.EqualTo(IapCode.Purchased));
                 Assert.That(events, Is.EqualTo(1));
                 Assert.That(nextStore.confirmationRequests, Is.EqualTo(1));
             }
@@ -369,6 +366,36 @@ namespace RiseOn.Iap.Tests {
             }
         }
 
+
+        [UnityTest] public IEnumerator CallBeforeReadyWaitsThenBusyAndACanceledWaitKeepsThePurchase() {
+            var task = Check();
+            while (!task.IsCompleted) yield return null;
+            task.GetAwaiter().GetResult();
+
+            async Task Check() {
+                var native = new TestStore { holdPurchases = true };
+                UnityIAPServices.AddNewCustomStore(native);
+                UnityIAPServices.StoreController(IapFakeStore.Name);
+                await IapSdk.Boot.ExecuteAsync(null, default);
+                Assert.That(IapSdk.IsReady, Is.False);
+                using var cancellation = new System.Threading.CancellationTokenSource();
+                var bought = 0;
+                IapSdk.Purchased += _ => bought++;
+                var first = IapSdk.PurchaseAsync((IapProductId)1206, cancellation.Token).AsTask();
+                Assert.That(first.IsCompleted || IapSdk.IsPurchasing, Is.False, "A call before ready waits.");
+                native.AnswerPurchases();
+                await UniTask.WaitUntil(() => IapSdk.IsPurchasing);
+                Assert.That((await IapSdk.PurchaseAsync((IapProductId)1206)).Code, Is.EqualTo(IapCode.Busy));
+                cancellation.Cancel();
+                Exception error = null;
+                try { await first; } catch (Exception caught) { error = caught; }
+                Assert.That(error, Is.InstanceOf<OperationCanceledException>());
+                Assert.That(IapSdk.IsPurchasing, Is.True, "The payment sheet is still open.");
+                native.Approve(native);
+                Assert.That(IapSdk.IsPurchasing, Is.False);
+                Assert.That(bought, Is.EqualTo(1));
+            }
+        }
 
         [UnityTest] public IEnumerator ResetCancelsAnAwaitingConsumablePurchase() {
             var task = Check();
@@ -385,7 +412,7 @@ namespace RiseOn.Iap.Tests {
                 UnityIAPServices.AddNewCustomStore(native);
                 UnityIAPServices.StoreController(IapFakeStore.Name);
                 await IapSdk.Boot.ExecuteAsync(null, default);
-                await IapSdk.WaitUntilReadyAsync();
+                await UniTask.WaitUntil(() => IapSdk.IsReady);
                 granter = (HeldGranter)((IapSettings)typeof(IapSdk).GetField("settings", Flags).GetValue(null)).Products[0].Granter;
                 var purchase = IapSdk.PurchaseAsync((IapProductId)1206);
                 native.Approve(native);
@@ -413,9 +440,9 @@ namespace RiseOn.Iap.Tests {
                 UnityIAPServices.AddNewCustomStore(native);
                 UnityIAPServices.StoreController(IapFakeStore.Name);
                 await IapSdk.Boot.ExecuteAsync(null, default);
-                await IapSdk.WaitUntilReadyAsync();
+                await UniTask.WaitUntil(() => IapSdk.IsReady);
                 var purchase = IapSdk.PurchaseAsync((IapProductId)1206);
-                UniTask<IapResult> nextPurchase = default;
+                UniTask<Result<IapCode>> nextPurchase = default;
                 TestStore next = null;
                 void ResetAndStart() {
                     IapSdk.ResetStatics();
@@ -441,7 +468,7 @@ namespace RiseOn.Iap.Tests {
                 try { await purchase; Assert.Fail("The original purchase belongs to the ended session."); }
                 catch (OperationCanceledException) { }
                 next.Defer("next-session");
-                Assert.That(await nextPurchase, Is.EqualTo(IapResult.Deferred));
+                Assert.That((await nextPurchase).Code, Is.EqualTo(IapCode.Deferred));
             }
         }
 
@@ -472,11 +499,11 @@ namespace RiseOn.Iap.Tests {
                 UnityIAPServices.AddNewCustomStore(native);
                 UnityIAPServices.StoreController(IapFakeStore.Name);
                 await IapSdk.Boot.ExecuteAsync(null, default);
-                await IapSdk.WaitUntilReadyAsync();
+                await UniTask.WaitUntil(() => IapSdk.IsReady);
                 var granter = (HeldGranter)((IapSettings)typeof(IapSdk).GetField("settings", Flags).GetValue(null)).Products[0].Granter;
                 var first = IapSdk.PurchaseAsync((IapProductId)1206);
                 native.Defer("earlier-deferred-token");
-                Assert.That(await first, Is.EqualTo(IapResult.Deferred));
+                Assert.That((await first).Code, Is.EqualTo(IapCode.Deferred));
                 var second = IapSdk.PurchaseAsync((IapProductId)1206);
                 var deferredEvents = 0;
                 bool? requested = null;
@@ -494,7 +521,7 @@ namespace RiseOn.Iap.Tests {
                 Assert.That(deferredEvents, Is.Zero);
                 native.Approve(native, "new-request-token");
                 granter.source.TrySetResult();
-                Assert.That(await second, Is.EqualTo(IapResult.Purchased));
+                Assert.That((await second).Code, Is.EqualTo(IapCode.Purchased));
                 native.Confirm();
             }
         }
@@ -522,14 +549,14 @@ namespace RiseOn.Iap.Tests {
                 UnityIAPServices.AddNewCustomStore(native);
                 UnityIAPServices.StoreController(IapFakeStore.Name);
                 await IapSdk.Boot.ExecuteAsync(null, default);
-                await IapSdk.WaitUntilReadyAsync();
+                await UniTask.WaitUntil(() => IapSdk.IsReady);
                 var granter = (HeldGranter)((IapSettings)typeof(IapSdk).GetField("settings", Flags).GetValue(null)).Products[0].Granter;
                 var revenue = 0;
                 IapSdk.Purchased += _ => revenue++;
                 var purchase = IapSdk.PurchaseAsync((IapProductId)1206);
                 native.Approve(native);
                 granter.source.TrySetResult();
-                Assert.That(await purchase, Is.EqualTo(IapResult.Purchased));
+                Assert.That((await purchase).Code, Is.EqualTo(IapCode.Purchased));
                 native.ConfirmDuplicate();
                 Assert.That(PlayerPrefs.GetString(key, ""), Is.Empty);
                 native.Approve(native);
@@ -567,10 +594,10 @@ namespace RiseOn.Iap.Tests {
                 UnityIAPServices.AddNewCustomStore(native);
                 UnityIAPServices.StoreController(IapFakeStore.Name);
                 await IapSdk.Boot.ExecuteAsync(null, default);
-                await IapSdk.WaitUntilReadyAsync();
+                await UniTask.WaitUntil(() => IapSdk.IsReady);
                 var oldGranter = CurrentGranter();
                 var purchase = IapSdk.PurchaseAsync((IapProductId)1206);
-                UniTask<IapResult> nextPurchase = default;
+                UniTask<Result<IapCode>> nextPurchase = default;
                 TestStore next = null;
                 IapSdk.Purchased += _ => {
                     IapSdk.ResetStatics();
@@ -591,7 +618,7 @@ namespace RiseOn.Iap.Tests {
                 Assert.That(next, Is.Not.Null);
                 Assert.That(next.confirmationRequests, Is.EqualTo(1));
                 Assert.That(PlayerPrefs.GetString(key, "").Split('\n'), Does.Contain("test-store-token"));
-                Assert.That(await nextPurchase, Is.EqualTo(IapResult.Purchased));
+                Assert.That((await nextPurchase).Code, Is.EqualTo(IapCode.Purchased));
                 Assert.That(purchase.Status, Is.EqualTo(UniTaskStatus.Canceled));
                 try { await purchase; Assert.Fail("The original purchase belongs to the ended session."); }
                 catch (OperationCanceledException) { }

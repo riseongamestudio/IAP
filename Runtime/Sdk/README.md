@@ -5,8 +5,8 @@
 1. Bootstrap runs `IapSdk.Boot`. The step connects the store; product and
    account purchase fetches continue in the background. Retryable connection and
    product failures use Unity IAP's backoff policy.
-2. `IapSdk.IsReady` and `WaitUntilReadyAsync()` become ready after the product and
-   purchase answer is available. Use `Changed` to refresh product data and
+2. `IapSdk.IsReady` becomes true after the product and
+   purchase answer is available; purchases and restores wait for it. Use `Changed` to refresh product data and
    `OwnershipChanged` for non-consumables and subscriptions.
 3. Google receipts are validated before a grant. A Consumable goes to its
    `IIapGranter`; the pack then records and confirms it. A Non-Consumable or

@@ -35,15 +35,22 @@ namespace RiseOn.Iap {
         }
     }
 
-    public enum IapResult {
+    /// <summary>The outcome of <see cref="IapSdk.PurchaseAsync"/> and <see cref="IapSdk.RestoreAsync"/>. Purchased and Restored are successes.</summary>
+    public enum IapCode {
         /// <summary>A consumable was granted and saved, or ownership was recorded, and confirmation was sent; IapSdk.Purchased reports the store's successful callback.</summary>
         Purchased
-      , Canceled
+      , Restored
 
         /// <summary>Waiting for approval (Ask to Buy, a pending payment); the grant comes when the store approves, maybe in a later session.</summary>
       , Deferred
-      , Failed
+      , Canceled
+      , NotReady
       , Unsupported
+      , Busy
+
+        /// <summary>The store did not return the product.</summary>
+      , NotAvailable
+      , Failed
     }
 
     /// <summary>A purchase the store confirmed in this session, once.</summary>

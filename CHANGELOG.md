@@ -3,6 +3,8 @@
 ## [Unreleased]
 
 - **Breaking:** needs RiseOn.Bootstrap 7, whose boot steps return `UniTask`.
+- **Breaking:** `PurchaseAsync` and `RestoreAsync` return `Result<IapCode>` (`IapResult` and the restore `bool` are gone) and take a `CancellationToken`. They wait for Boot and the store instead of throwing; a second purchase returns `Busy` and a product the store did not return is `NotAvailable`.
+- **Breaking:** `WaitUntilReadyAsync` is removed: `await IapSdk.Boot.WhenReady(token)` and check `IapSdk.IsReady`.
 - No App Open ad follows the payment sheet or a restore.
 - `IapSdk.Owns` keeps the store's last answer on this device until the store answers again, so an offline or failing store no longer takes "remove ads" and subscriptions away from paying players.
 - An exception thrown by the game's granter or event handler is logged in full.

@@ -3,6 +3,7 @@
   "rootNamespace": "RiseOn.Iap.Tests",
   "references": [
     "RiseOn.Iap",
+    "RiseOn.Core",
     "RiseOn.Bootstrap",
     "UniTask",
     "Unity.Purchasing",

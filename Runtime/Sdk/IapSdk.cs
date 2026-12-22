@@ -83,13 +83,8 @@ namespace RiseOn.Iap {
         /// <summary>The store returned the account's purchases, or said it could not, so <see cref="Owns"/> holds its answer; the products come before, or after a failed try that is retried meanwhile.</summary>
         public static bool IsReady => ready;
 
-        /// <summary>A purchase is running; another one throws until it ends.</summary>
+        /// <summary>A purchase is running; another one returns <see cref="IapCode.Busy"/> until it ends.</summary>
         public static bool IsPurchasing => running != null;
-
-        public static UniTask WaitUntilReadyAsync() {
-            EnsureInitialized();
-            return readySource.Task;
-        }
 
         /// <summary>The product with the store's price once it answered.</summary>
         public static IapProduct Product(IapProductId product) {
@@ -112,54 +107,98 @@ namespace RiseOn.Iap {
         }
 
         /// <summary>
-        /// Opens the store's payment sheet.<br/>
-        /// Before this returns <see cref="IapResult.Purchased"/>, a consumable is granted and saved or ownership is recorded, and confirmation has been sent.<br/>
+        /// Opens the store's payment sheet, after waiting for Boot and the store's first answer.<br/>
+        /// Before this returns <see cref="IapCode.Purchased"/>, a consumable is granted and saved or ownership is recorded, and confirmation has been sent.<br/>
         /// Only <see cref="Purchased"/> reports the store's successful confirmation callback.<br/>
-        /// Throws while another purchase runs, and for a consumable with no granter; a product the store has not returned gives <see cref="IapResult.Failed"/>.
+        /// Throws for a consumable with no granter. Canceling ends only this wait: an open payment sheet stays, and its outcome still arrives through the events.
         /// </summary>
-        public static async UniTask<IapResult> PurchaseAsync(IapProductId target) {
-            if (!IsSupported) return IapResult.Unsupported;
-            EnsureInitialized();
-            if (!ready) throw new InvalidOperationException("Wait for IapSdk.WaitUntilReadyAsync before purchasing; the catalog is not ready.");
+        public static async UniTask<Result<IapCode>> PurchaseAsync(IapProductId target, CancellationToken token = default) {
+            const string operation = nameof(PurchaseAsync);
+            token.ThrowIfCancellationRequested();
+            if (!IsSupported) return Unsupported(operation);
+            if (!await WaitForReadyAsync(token)) return NotReady(operation);
             var entry = Entry(target);
             if (entry.Type is IapProductType.Consumable && entry.Granter == null) throw new InvalidOperationException($"{nameof(IapSdk)}: {entry.Id} has no Granter in Project Settings > RiseOn > IAP, so nothing would give it");
-            if (running != null) throw new InvalidOperationException($"{nameof(IapSdk)}: a purchase is running; {nameof(IsPurchasing)} tells when it ends");
+            if (running != null) return Failure(IapCode.Busy, operation, $"A purchase is already running. Wait until {nameof(IsPurchasing)} is false, and disable the buy button meanwhile.");
 
             var product = store?.GetProductById(entry.Id);
             if (product is not { availableToPurchase: true }) {
-                Debug.LogWarning($"{nameof(IapSdk)}: the store has not returned {entry.Id}{(ready ? ", check it in the store's console" : " yet")}");
-                return IapResult.Failed;
+                Debug.LogWarning($"{nameof(IapSdk)}: the store has not returned {entry.Id}, check it in the store's console");
+                return Failure(IapCode.NotAvailable, operation, $"The store did not return {entry.Id}. Check its id and status in App Store Connect or the Play Console, or try again later.");
             }
 
             var current = running = new Running(Settings.StoreId(entry.Id));
-            using var leave = PlannedLeave.Begin();
-            store.PurchaseProduct(product);
-            return await current.Source.Task;
+            return await BuyAsync(current, product).AttachExternalCancellation(token);
+
+            // Lasts as long as the payment sheet, whether or not the caller still waits.
+            static async UniTask<Result<IapCode>> BuyAsync(Running current, Product product) {
+                using var leave = PlannedLeave.Begin();
+                store.PurchaseProduct(product);
+                return await current.Source.Task;
+            }
         }
 
         /// <summary>
         /// Asks the store again for every non-consumable and subscription the account owns, for the App Store's required Restore button.<br/>
-        /// What comes back is owned again, and what the store no longer holds stops being; false when the store could not answer.
+        /// What comes back is owned again, and what the store no longer holds stops being. <see cref="IapCode.Restored"/> is the success.<br/>
+        /// Waits for Boot first. Canceling ends only this wait.
         /// </summary>
-        public static async UniTask<bool> RestoreAsync() {
-            EnsureInitialized();
-            if (!ready) throw new InvalidOperationException("Wait for IapSdk.WaitUntilReadyAsync before restoring purchases.");
-            if (store == null) return false;
+        public static async UniTask<Result<IapCode>> RestoreAsync(CancellationToken token = default) {
+            const string operation = nameof(RestoreAsync);
+            token.ThrowIfCancellationRequested();
+            if (!IsSupported) return Unsupported(operation);
+            if (!await WaitForReadyAsync(token)) return NotReady(operation);
+            if (store == null) return Failure(IapCode.Failed, operation, "No IAP products are configured. Add them in Project Settings > RiseOn > IAP.");
 
             // Unity IAP routes no restore to a custom store. The fake store's purchases come back confirmed, as Google Play's do.
             if (fakeStore != null) {
                 store.FetchPurchases();
-                return true;
+                return Result<IapCode>.Success(IapCode.Restored);
             }
 
+            return await AskStoreAsync().AttachExternalCancellation(token);
+
             // Unity IAP fetches the purchases once a restore is done, which reads the ownership again.
-            var source = new UniTaskCompletionSource<bool>();
-            using var leave = PlannedLeave.Begin(); // iOS can ask for the Apple account password.
-            store.RestoreTransactions((done, error) => {
-                if (!done) Debug.LogWarning($"{nameof(IapSdk)}: restore failed; the store did not complete restoration.");
-                source.TrySetResult(done);
-            });
-            return await source.Task;
+            static async UniTask<Result<IapCode>> AskStoreAsync() {
+                var source = new UniTaskCompletionSource<Result<IapCode>>();
+                using var leave = PlannedLeave.Begin(); // iOS can ask for the Apple account password.
+                store.RestoreTransactions((done, error) => {
+                    if (done) {
+                        source.TrySetResult(Result<IapCode>.Success(IapCode.Restored));
+                        return;
+                    }
+                    Debug.LogWarning($"{nameof(IapSdk)}: restore failed; the store did not complete restoration.");
+                    var message = "The store did not complete the restore. Let the player try again." + (string.IsNullOrEmpty(error) ? "" : " Store: " + error);
+                    source.TrySetResult(Failure(IapCode.Failed, nameof(RestoreAsync), message));
+                });
+                return await source.Task;
+            }
+        }
+
+        private static async UniTask<bool> WaitForReadyAsync(CancellationToken token) {
+            if (ready) return true;
+            if (!initialized) {
+                // Boot throws when it is not part of the running startup; that is NotReady like any boot that did not succeed.
+                try { await Boot.WhenReady(token); } catch (InvalidOperationException) { }
+            }
+            if (initialized && !ready) {
+                // A failed connection is Boot's to report; the caller only learns that IAP is not ready.
+                try { await readySource.Task.AttachExternalCancellation(token); }
+                catch (Exception error) when (error is not OperationCanceledException) { }
+            }
+            return ready;
+        }
+
+        private static Result<IapCode> Failure(IapCode code, string operation, string message, string vendorCode = null, Exception exception = null) {
+            return Result<IapCode>.Failure(code, new ResultError(operation, message, vendorCode == null ? null : "UnityIAP", vendorCode, exception));
+        }
+
+        private static Result<IapCode> NotReady(string operation) {
+            return Failure(IapCode.NotReady, operation, "IAP is not ready. Add IapSdk.Boot to the boot profile and check its result.");
+        }
+
+        private static Result<IapCode> Unsupported(string operation) {
+            return Failure(IapCode.Unsupported, operation, $"IAP runs on Android and iOS only, not on {Application.platform}. Hide the store there.");
         }
 
         internal static async Task<bool> InitializeAsync(CancellationToken token) {
@@ -225,7 +264,7 @@ namespace RiseOn.Iap {
                 initialized = false;
                 Listen(attemptStore, false);
                 attemptSource.TrySetException(error);
-                // Boot reports this failure and WaitUntilReadyAsync callers still receive it; reading it here keeps the finalizer from logging it a second time as unobserved.
+                // Boot reports this failure and calls that wait for readiness see it; reading it here keeps the finalizer from logging it a second time as unobserved.
                 try { attemptSource.Task.GetAwaiter().GetResult(); } catch (Exception) { }
                 throw;
             }
@@ -405,7 +444,7 @@ namespace RiseOn.Iap {
             }
 
             if (!Verified(order)) {
-                if (Answers(order)) Finish(IapResult.Failed);
+                if (Answers(order)) Finish(Failure(IapCode.Failed, nameof(PurchaseAsync), "The receipt did not pass validation, so nothing was given. Check the Google Play key in Project Settings > RiseOn > IAP."));
                 return;
             }
 
@@ -441,7 +480,7 @@ namespace RiseOn.Iap {
                     Debug.LogException(exception);
                     Debug.LogError($"{nameof(IapSdk)}: the grant of {order} threw, so it stays unconfirmed and comes back at the next launch");
                     handling.Remove(transaction);
-                    if (requested && Answers(pending)) Finish(IapResult.Failed);
+                    if (requested && Answers(pending)) Finish(Failure(IapCode.Failed, nameof(PurchaseAsync), "The granter threw, so the purchase stays unconfirmed and comes back at the next launch. Fix the exception it logged.", exception: exception));
                     return;
                 }
 
@@ -449,7 +488,7 @@ namespace RiseOn.Iap {
                 if (!ReferenceEquals(session, readySource)) return;
                 ownerStore.ConfirmPurchase(pending);
                 if (!ReferenceEquals(session, readySource)) return;
-                if (requested && Answers(pending)) Finish(IapResult.Purchased);
+                if (requested && Answers(pending)) Finish(Result<IapCode>.Success(IapCode.Purchased));
 
                 static IIapGranter Granter(string id) {
                     foreach (var entry in Settings.Products) {
@@ -474,7 +513,7 @@ namespace RiseOn.Iap {
                 if (!ReferenceEquals(session, readySource)) return;
                 RaiseChanged();
                 if (!ReferenceEquals(session, readySource)) return;
-                if (requested) Finish(IapResult.Purchased);
+                if (requested) Finish(Result<IapCode>.Success(IapCode.Purchased));
             }
         }
 
@@ -507,7 +546,11 @@ namespace RiseOn.Iap {
 
         private static void OnPurchaseFailed(FailedOrder order) {
             if (order.FailureReason is not PurchaseFailureReason.UserCancelled) Debug.LogWarning($"{nameof(IapSdk)}: purchase of {Describe(order).id} failed ({order.FailureReason})");
-            if (Answers(order)) Finish(order.FailureReason is PurchaseFailureReason.UserCancelled ? IapResult.Canceled : IapResult.Failed);
+            if (!Answers(order)) return;
+            var canceled = order.FailureReason is PurchaseFailureReason.UserCancelled;
+            var message = canceled ? "The player closed the payment sheet. No action is needed." : "The store did not complete the purchase. Let the player try again.";
+            if (!string.IsNullOrEmpty(order.Details)) message += " Store: " + order.Details;
+            Finish(Failure(canceled ? IapCode.Canceled : IapCode.Failed, nameof(PurchaseAsync), message, order.FailureReason.ToString()));
         }
 
         private static void OnPurchaseDeferred(DeferredOrder order) {
@@ -519,7 +562,7 @@ namespace RiseOn.Iap {
             var done = running;
             running = null;
             Raise(Deferred, handler => handler(deferred));
-            done.Source.TrySetResult(IapResult.Deferred);
+            done.Source.TrySetResult(Failure(IapCode.Deferred, nameof(PurchaseAsync), "The purchase waits for approval. Give nothing now; the content is granted when the store approves, maybe in a later session."));
         }
 
         private static void OnEntitlementRevoked(string storeId) {
@@ -600,7 +643,7 @@ namespace RiseOn.Iap {
             }
         }
 
-        private static void Finish(IapResult result) {
+        private static void Finish(Result<IapCode> result) {
             var done = running;
             running = null;
             done?.Source.TrySetResult(result);
@@ -723,7 +766,7 @@ namespace RiseOn.Iap {
 
         private sealed class Running {
             public readonly string StoreId;
-            public readonly UniTaskCompletionSource<IapResult> Source = new();
+            public readonly UniTaskCompletionSource<Result<IapCode>> Source = new();
 
             public Running(string storeId) {
                 StoreId = storeId;

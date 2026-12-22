@@ -57,14 +57,25 @@ The package registers typed Core actions for project-owned IAP authoring. They n
 ## Quick start
 
 ```csharp
-var product = IapSdk.Product(IapProductId.Gems);
-if (product.Available)
-{
-    var result = await IapSdk.PurchaseAsync(IapProductId.Gems);
-}
+var result = await IapSdk.PurchaseAsync(IapProductId.Gems);
+if (!result.IsSuccess && result.Code is not IapCode.Canceled)
+    Debug.LogWarning(result);
 ```
 
-Wait for `IapSdk.Boot.WhenReady()` and `IapSdk.WaitUntilReadyAsync()` before buying or restoring. Use `IapSdk.RestoreAsync()` from the App Store restore action.
+Buying and restoring wait for Boot and the store's first answer by themselves. Read `IapSdk.Product` and `IapSdk.Owns` only after `await IapSdk.Boot.WhenReady()`; `IapSdk.IsReady` says the store has answered. Use `IapSdk.RestoreAsync()` from the App Store restore action.
+
+## Errors
+
+| Code | Meaning | What to do |
+|---|---|---|
+| Purchased, Restored | Success | Nothing; the granter and `OwnershipChanged` already ran |
+| Deferred | The purchase waits for approval | Give nothing now; the grant comes when the store approves |
+| Canceled | The player closed the payment sheet | Nothing |
+| NotReady | IAP did not start | Add `IapSdk.Boot` to the boot profile and check its result |
+| Unsupported | Not Android or iOS | Hide the store |
+| Busy | A purchase is running | Disable the buy button while `IsPurchasing` |
+| NotAvailable | The store did not return the product | Check its id and status in the store console |
+| Failed | The store, the receipt check or the granter failed | Read `result.Error`; let the player try again |
 
 ## Components
 

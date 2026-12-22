@@ -2,6 +2,7 @@
   "name": "RiseOn.Iap.Editor.Tests",
   "references": [
     "RiseOn.Iap",
+    "RiseOn.Core",
     "RiseOn.Bootstrap",
     "UniTask",
     "RiseOn.Core.TestSupport",

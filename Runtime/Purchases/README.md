@@ -66,7 +66,7 @@ var ownsNoAds = IapSdk.Owns(IapProductId.NoAds);
 ```
 
 `IapProductId` is generated from the catalog. `PurchaseAsync` returns
-`Purchased`, `Canceled`, `Deferred`, `Failed`, or `Unsupported`. The pack raises
+`Result<IapCode>`, whose codes are listed in the [README errors table](../../README.md#errors). The pack raises
 `IapSdk.Granted` after a granter saves and `IapSdk.Purchased` after the store
 confirms the transaction.
 
