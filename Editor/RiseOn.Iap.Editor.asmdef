@@ -2,6 +2,8 @@
   "name": "RiseOn.Iap.Editor",
   "rootNamespace": "RiseOn.Iap.Editor",
   "references": [
+    "RiseOn.Bootstrap",
+    "RiseOn.Bootstrap.Editor",
     "RiseOn.Iap",
     "RiseOn.Core.Editor"
   ],
