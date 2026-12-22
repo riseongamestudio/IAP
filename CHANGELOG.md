@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- **Breaking:** needs RiseOn.Bootstrap 7, whose boot steps return `UniTask`.
 - No App Open ad follows the payment sheet or a restore.
 - `IapSdk.Owns` keeps the store's last answer on this device until the store answers again, so an offline or failing store no longer takes "remove ads" and subscriptions away from paying players.
 - An exception thrown by the game's granter or event handler is logged in full.
