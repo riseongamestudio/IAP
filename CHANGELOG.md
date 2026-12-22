@@ -1,6 +1,6 @@
 # Change log
 
-## [Unreleased]
+## [9.0.0] - 2026-12-23
 
 - **Breaking:** needs RiseOn.Bootstrap 7, whose boot steps return `UniTask`.
 - **Breaking:** `PurchaseAsync` and `RestoreAsync` return `Result<IapCode>` (`IapResult` and the restore `bool` are gone) and take a `CancellationToken`. They wait for Boot and the store instead of throwing; a second purchase returns `Busy` and a product the store did not return is `NotAvailable`.
