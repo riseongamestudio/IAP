@@ -56,6 +56,30 @@ namespace RiseOn.Iap.Tests {
             Assert.That(PlayerPrefs.GetString("RiseOn.Iap.Owned", ""), Is.Empty);
         }
 
+        [UnityTest] public IEnumerator ARestoreEndsOnlyAfterTheStoreAnsweredWithThePurchases() {
+            PlayerPrefs.SetString("RiseOn.Iap.Owned", "startup_probe");
+            var store = new TestStore();
+            UnityIAPServices.AddNewCustomStore(store); UnityIAPServices.StoreController(IapFakeStore.Name);
+            var run = IapSdk.Boot.ExecuteAsync(null, default).AsTask();
+            while (!run.IsCompleted) yield return null;
+
+            store.holdPurchases = true;
+            var failed = IapSdk.FetchOwnershipAsync().AsTask(); yield return null;
+            Assert.That(failed.IsCompleted, Is.False, "The store has not answered yet.");
+            store.FailPurchases(); yield return null;
+            Assert.That(failed.Result, Is.False);
+
+            var answered = IapSdk.FetchOwnershipAsync().AsTask(); yield return null;
+            Assert.That(answered.IsCompleted, Is.False);
+            store.AnswerPurchases(); yield return null;
+            Assert.That(answered.Result, Is.True);
+            Assert.That(IapSdk.Owns((IapProductId)1206), Is.False);
+
+            var ended = IapSdk.FetchOwnershipAsync().AsTask(); yield return null;
+            IapSdk.ResetStatics(); yield return null;
+            Assert.That(ended.IsCanceled || ended.IsFaulted, Is.True, "A session that ended leaves nobody waiting.");
+        }
+
         [UnityTest] public IEnumerator TerminalFailureThenRetryConnectsThroughTheSdk() {
             var run = CheckFailure();
             while (!run.IsCompleted) yield return null;

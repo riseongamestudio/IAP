@@ -6,6 +6,7 @@
 - **Breaking:** `PurchaseAsync` and `RestoreAsync` return `Result<IapCode>` (`IapResult` and the restore `bool` are gone) and take a `CancellationToken`. They wait for Boot and the store instead of throwing; a second purchase returns `Busy` and a product the store did not return is `NotAvailable`.
 - **Breaking:** `WaitUntilReadyAsync` is removed: `await IapSdk.Boot.WhenReady(token)` and check `IapSdk.IsReady`.
 - No App Open ad follows the payment sheet or a restore.
+- `RestoreAsync` ends after the store has returned the purchases, so `Owns` is right on the next line. It fails when they could not be read.
 - `IapSdk.Owns` keeps the store's last answer on this device until the store answers again, so an offline or failing store no longer takes "remove ads" and subscriptions away from paying players.
 - An exception thrown by the game's granter or event handler is logged in full.
 - The link to Bootstrap is the shared one, in the same place on every settings page.

@@ -53,6 +53,7 @@ namespace RiseOn.Iap {
         private static int purchasesRetries;
         private static bool ready;
         private static UniTaskCompletionSource readySource = new();
+        private static UniTaskCompletionSource<bool> purchasesAnswer;
 
         /// <summary>Products or ownership changed: the store answered, a purchase went through, an ownership ended.</summary>
         public static event Action Changed;
@@ -140,7 +141,7 @@ namespace RiseOn.Iap {
 
         /// <summary>
         /// Asks the store again for every non-consumable and subscription the account owns, for the App Store's required Restore button.<br/>
-        /// What comes back is owned again, and what the store no longer holds stops being. <see cref="IapCode.Restored"/> is the success.<br/>
+        /// What comes back is owned again, and what the store no longer holds stops being. <see cref="IapCode.Restored"/> is the success, and <see cref="Owns"/> is up to date by then.<br/>
         /// Waits for Boot first. Canceling ends only this wait.
         /// </summary>
         public static async UniTask<Result<IapCode>> RestoreAsync(CancellationToken token = default) {
@@ -151,14 +152,15 @@ namespace RiseOn.Iap {
             if (store == null) return Failure(IapCode.Failed, operation, "No IAP products are configured. Add them in Project Settings > RiseOn > IAP.");
 
             // Unity IAP routes no restore to a custom store. The fake store's purchases come back confirmed, as Google Play's do.
-            if (fakeStore != null) {
-                store.FetchPurchases();
-                return Result<IapCode>.Success(IapCode.Restored);
+            if (fakeStore == null) {
+                var restored = await AskStoreAsync().AttachExternalCancellation(token);
+                if (!restored.IsSuccess) return restored;
             }
 
-            return await AskStoreAsync().AttachExternalCancellation(token);
+            // Unity IAP reports the restore before the purchases arrive.
+            if (await FetchOwnershipAsync().AttachExternalCancellation(token)) return Result<IapCode>.Success(IapCode.Restored);
+            return Failure(IapCode.Failed, operation, "The store did not return the account's purchases after the restore. Let the player try again.");
 
-            // Unity IAP fetches the purchases once a restore is done, which reads the ownership again.
             static async UniTask<Result<IapCode>> AskStoreAsync() {
                 var source = new UniTaskCompletionSource<Result<IapCode>>();
                 using var leave = PlannedLeave.Begin(); // iOS can ask for the Apple account password.
@@ -173,6 +175,19 @@ namespace RiseOn.Iap {
                 });
                 return await source.Task;
             }
+        }
+
+        /// <summary>Asks for the account's purchases; false when the store fails to answer. The ownership is up to date once this returns true.</summary>
+        internal static UniTask<bool> FetchOwnershipAsync() {
+            var answer = purchasesAnswer ??= new UniTaskCompletionSource<bool>();
+            store.FetchPurchases();
+            return answer.Task;
+        }
+
+        private static void AnswerOwnership(bool succeeded) {
+            var answer = purchasesAnswer;
+            purchasesAnswer = null;
+            answer?.TrySetResult(succeeded);
         }
 
         private static async UniTask<bool> WaitForReadyAsync(CancellationToken token) {
@@ -292,6 +307,8 @@ namespace RiseOn.Iap {
             ownershipAnswered = false;
             GrantRecord.Reset();
             var endedReady = readySource;
+            var endedAnswer = purchasesAnswer;
+            purchasesAnswer         = null;
             connectionFailure       = null;
             initialized             = false;
             settings                = null;
@@ -311,6 +328,7 @@ namespace RiseOn.Iap {
             OwnershipChanged        = null;
             // Settle callers of the ended session after all of its state has been detached.
             endedReady.TrySetCanceled();
+            endedAnswer?.TrySetCanceled();
             endedPurchase?.Source.TrySetCanceled();
         }
 
@@ -413,6 +431,7 @@ namespace RiseOn.Iap {
             ownershipAnswered = true;
             MarkReady();
             RaiseChanged();
+            AnswerOwnership(true);
         }
 
         private static void OnPurchasesFetchFailed(PurchasesFetchFailureDescription failure) {
@@ -422,6 +441,7 @@ namespace RiseOn.Iap {
             purchasesRequestedEarly = false;
             MarkReady();
             RaiseChanged();
+            AnswerOwnership(false);
             if (productsDone) RetryPurchasesAsync(store).Forget();
 
             // Five seconds, doubling to a minute, until a fetch comes back; a new store from a reset drops the chain.
