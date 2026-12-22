@@ -43,7 +43,7 @@ namespace RiseOn.Iap.Tests {
             var store = new TestStore { holdPurchases = true };
             UnityIAPServices.AddNewCustomStore(store); UnityIAPServices.StoreController(IapFakeStore.Name);
             var changes = new List<bool>(); IapSdk.OwnershipChanged += (_, value) => changes.Add(value);
-            var run = IapSdk.Boot.ExecuteAsync(null, default);
+            var run = IapSdk.Boot.ExecuteAsync(null, default).AsTask();
             while (!run.IsCompleted) yield return null;
             Assert.That(IapSdk.Owns((IapProductId)1206), Is.True, "The last answer holds while the store is silent.");
             store.FailPurchases(); yield return null;
@@ -90,7 +90,7 @@ namespace RiseOn.Iap.Tests {
             var native = new TestStore { retryableOnce = true };
             UnityIAPServices.AddNewCustomStore(native);
             UnityIAPServices.StoreController(IapFakeStore.Name);
-            var run = IapSdk.Boot.ExecuteAsync(null, default);
+            var run = IapSdk.Boot.ExecuteAsync(null, default).AsTask();
             while (!run.IsCompleted) yield return null;
             Assert.That(run.GetAwaiter().GetResult().Outcome, Is.EqualTo(BootOutcome.Succeeded));
             Assert.That(native.attempts, Is.EqualTo(2));
@@ -149,7 +149,7 @@ namespace RiseOn.Iap.Tests {
                 var oldStore = new TestStore { holdConnection = true };
                 UnityIAPServices.AddNewCustomStore(oldStore);
                 UnityIAPServices.StoreController(IapFakeStore.Name);
-                var oldBoot = IapSdk.Boot.ExecuteAsync(null, default);
+                var oldBoot = IapSdk.Boot.ExecuteAsync(null, default).AsTask();
                 Assert.That(oldBoot.IsCompleted, Is.False);
 
                 // Simulate SubsystemRegistration with domain reload disabled.
@@ -158,7 +158,7 @@ namespace RiseOn.Iap.Tests {
                 var newStore = new TestStore { holdConnection = true, holdPurchases = true };
                 UnityIAPServices.AddNewCustomStore(newStore);
                 UnityIAPServices.StoreController(IapFakeStore.Name);
-                var newBoot = IapSdk.Boot.ExecuteAsync(null, default);
+                var newBoot = IapSdk.Boot.ExecuteAsync(null, default).AsTask();
                 Assert.That(newBoot.IsCompleted, Is.False);
                 if (newCompletesFirst) {
                     newStore.AnswerConnection(true);
@@ -423,7 +423,7 @@ namespace RiseOn.Iap.Tests {
                     next = new TestStore();
                     UnityIAPServices.AddNewCustomStore(next);
                     UnityIAPServices.StoreController(IapFakeStore.Name);
-                    var boot = IapSdk.Boot.ExecuteAsync(null, default);
+                    var boot = IapSdk.Boot.ExecuteAsync(null, default).AsTask();
                     Assert.That(boot.IsCompleted, Is.True, "Test store callbacks must be synchronous for this regression.");
                     Assert.That(boot.GetAwaiter().GetResult().Outcome, Is.EqualTo(BootOutcome.Succeeded));
                     Assert.That(IapSdk.IsReady, Is.True);
@@ -579,7 +579,7 @@ namespace RiseOn.Iap.Tests {
                     next = new TestStore { holdConfirmation = true };
                     UnityIAPServices.AddNewCustomStore(next);
                     UnityIAPServices.StoreController(IapFakeStore.Name);
-                    var boot = IapSdk.Boot.ExecuteAsync(null, default);
+                    var boot = IapSdk.Boot.ExecuteAsync(null, default).AsTask();
                     Assert.That(boot.IsCompleted, Is.True);
                     Assert.That(boot.GetAwaiter().GetResult().Outcome, Is.EqualTo(BootOutcome.Succeeded));
                     nextPurchase = IapSdk.PurchaseAsync((IapProductId)1206);
