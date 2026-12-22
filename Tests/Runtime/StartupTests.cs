@@ -285,7 +285,7 @@ namespace RiseOn.Iap.Tests {
             }
         }
 
-        [Test] public void ProviderAndSubscriberDiagnosticsDoNotLogPrivateFailureText() {
+        [Test] public void StoreTextStaysOutOfLogsAndAGameExceptionIsLoggedInFull() {
             const string secret = "private-purchase-token-and-receipt";
             var logs = new List<string>();
             void Capture(string text, string trace, LogType type) { logs.Add(text + trace); }
@@ -293,11 +293,10 @@ namespace RiseOn.Iap.Tests {
             try {
                 LogAssert.Expect(LogType.Warning, "IapSdk: store disconnected; the SDK reconnection policy handles retryable failures.");
                 typeof(IapSdk).GetMethod("OnStoreDisconnected", Flags).Invoke(null, new object[] { new StoreConnectionFailureDescription(secret, true) });
-                IapSdk.Changed += () => throw new InvalidOperationException(secret);
-                LogAssert.Expect(LogType.Error, "IapSdk: callback failed (InvalidOperationException); inspect the callback implementation and persisted grant ledger.");
-                typeof(IapSdk).GetMethod("RaiseChanged", Flags).Invoke(null, null);
-                Assert.That(logs.Count, Is.EqualTo(2));
                 Assert.That(string.Join("\n", logs), Does.Not.Contain(secret));
+                IapSdk.Changed += () => throw new InvalidOperationException("game handler broke");
+                LogAssert.Expect(LogType.Exception, "InvalidOperationException: game handler broke");
+                typeof(IapSdk).GetMethod("RaiseChanged", Flags).Invoke(null, null);
             } finally { Application.logMessageReceived -= Capture; }
         }
 

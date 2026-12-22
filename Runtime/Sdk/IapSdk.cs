@@ -435,7 +435,7 @@ namespace RiseOn.Iap {
                     }
                 } catch (Exception exception) {
                     if (!ReferenceEquals(session, readySource)) return;
-                    LogCallbackFailure(exception);
+                    Debug.LogException(exception);
                     Debug.LogError($"{nameof(IapSdk)}: the grant of {order} threw, so it stays unconfirmed and comes back at the next launch");
                     handling.Remove(transaction);
                     if (requested && Answers(pending)) Finish(IapResult.Failed);
@@ -583,15 +583,9 @@ namespace RiseOn.Iap {
                 try {
                     call((T) handler);
                 } catch (Exception exception) {
-                    LogCallbackFailure(exception);
+                    Debug.LogException(exception);
                 }
             }
-        }
-
-        // Store/consumer exception messages and stack traces may contain receipts or purchase tokens.
-        // Keep the error category without forwarding private provider text to production logs.
-        private static void LogCallbackFailure(Exception exception) {
-            Debug.LogError($"{nameof(IapSdk)}: callback failed ({exception.GetType().Name}); inspect the callback implementation and persisted grant ledger.");
         }
 
         private static bool Answers(Order order) {
