@@ -38,6 +38,7 @@ namespace RiseOn.Iap {
         private static readonly HashSet<string> ownedByStore = new();
         private static readonly HashSet<string> boughtHere   = new();
         private static readonly HashSet<string> owned        = new();
+        private static bool ownershipAnswered;
 
         private static IapSettings settings;
         private static StoreController store;
@@ -98,7 +99,8 @@ namespace RiseOn.Iap {
 
         /// <summary>
         /// The account has this non-consumable or live subscription, as the store says, or it was bought in this session.<br/>
-        /// False until the store answers, a moment after launch; <see cref="OwnershipChanged"/> tells when that changes it.
+        /// Until the store answers, a moment after launch or later when it cannot be reached, this is the store's last answer on this device.<br/>
+        /// <see cref="OwnershipChanged"/> tells what the store answers first in each session, and every change after that.
         /// </summary>
         public static bool Owns(IapProductId product) {
             EnsureInitialized();
@@ -171,6 +173,12 @@ namespace RiseOn.Iap {
             var asset = IapSettings.Current;
             settings = Application.isEditor ? UnityEngine.Object.Instantiate(asset) : asset;
 
+            // A paying player must not lose what they own because the store is slow, offline or failing.
+            if (!ownershipAnswered) {
+                ownedByStore.UnionWith(OwnedRecord.Read());
+                owned.UnionWith(ownedByStore);
+            }
+
             if (Settings.Products.Count == 0) {
                 initialized = true;
                 MarkReady();
@@ -239,6 +247,7 @@ namespace RiseOn.Iap {
             ownedByStore.Clear();
             boughtHere.Clear();
             owned.Clear();
+            ownershipAnswered = false;
             GrantRecord.Reset();
             var endedReady = readySource;
             connectionFailure       = null;
@@ -358,7 +367,8 @@ namespace RiseOn.Iap {
 
             purchasesRetries = 0;
 
-            UpdateOwned();
+            UpdateOwned(!ownershipAnswered);
+            ownershipAnswered = true;
             MarkReady();
             RaiseChanged();
         }
@@ -517,12 +527,13 @@ namespace RiseOn.Iap {
             RaiseChanged();
         }
 
-        // What the store holds and what this session bought; each product whose ownership changes is told.
-        private static void UpdateOwned() {
+        // What the store holds and what this session bought; each product whose ownership changes is told, and all of them with the first answer.
+        private static void UpdateOwned(bool first = false) {
             var now     = new HashSet<string>(ownedByStore.Concat(boughtHere));
-            var changed = owned.Concat(now).Where(id => owned.Contains(id) != now.Contains(id)).Distinct().ToList();
+            var changed = owned.Concat(now).Where(id => first || owned.Contains(id) != now.Contains(id)).Distinct().ToList();
             owned.Clear();
             owned.UnionWith(now);
+            OwnedRecord.Write(owned);
 
             foreach (var id in changed) {
                 foreach (var entry in Settings.Products) {
@@ -640,6 +651,22 @@ namespace RiseOn.Iap {
             }
 
             throw new ArgumentException($"{nameof(IapSdk)}: {product} is not in the catalog of Project Settings > RiseOn > IAP");
+        }
+
+        // The non-consumables and subscriptions the store last said the account has, kept in PlayerPrefs.
+        private static class OwnedRecord {
+            private const string Key = "RiseOn.Iap.Owned";
+
+            public static IEnumerable<string> Read() {
+                return PlayerPrefs.GetString(Key, "").Split('\n').Where(id => id.Length > 0);
+            }
+
+            public static void Write(IEnumerable<string> ids) {
+                var value = string.Join("\n", ids.OrderBy(id => id, StringComparer.Ordinal));
+                if (PlayerPrefs.GetString(Key, "") == value) return;
+                PlayerPrefs.SetString(Key, value);
+                PlayerPrefs.Save();
+            }
         }
 
         // The consumable transactions given and not yet confirmed by the store, kept in PlayerPrefs, so that one the store hands again
