@@ -25,7 +25,7 @@ namespace RiseOn.Iap.Tests {
         [Test] public void ApiBeforeBootFailsImmediately() {
             Assert.Throws<InvalidOperationException>(() => IapSdk.WaitUntilReadyAsync());
             Assert.Throws<InvalidOperationException>(() => IapSdk.Product(default));
-            Assert.Throws<InvalidOperationException>(() => IapSdk.RestoreAsync());
+            Assert.Throws<InvalidOperationException>(() => IapSdk.RestoreAsync().GetAwaiter().GetResult());
         }
         [Test] public async Task CanceledConnectKeepsTheApiUninitialized() {
             var result = await IapSdk.Boot.ExecuteAsync(null, new CancellationToken(true));

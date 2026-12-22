@@ -19,12 +19,12 @@ namespace RiseOn.Iap.Editor.Tests {
         static IssueDescriptor[] Read(IapSettings settings, IssueCollectContext context = null)
             => IapIssueProvider.CollectSettings(settings, context ?? Context(), "0123456789abcdef0123456789abcdef");
 
-        [Test] public void RegistrationHasStableOwnerAndNoActions() {
+        [Test] public void RegistrationHasStableOwnerAndSetupActions() {
             RuntimeHelpers.RunClassConstructor(typeof(IapAiRegistration).TypeHandle);
             Assert.That(ProviderRegistry.TryGetProvider("iap", out var provider), Is.True);
             Assert.That(provider.Id, Is.EqualTo("iap"));
             Assert.That(provider.DisplayName, Is.EqualTo("RiseOn IAP"));
-            Assert.That(IssueService.DescribeActions("iap"), Is.Empty);
+            Assert.That(IssueService.DescribeActions("iap").Select(action => action.id), Is.EquivalentTo(new[] { IapSetupAction.Create, IapSetupAction.PreviewCatalog, IapSetupAction.ApplyCatalog }));
             Assert.That(provider.Collect(new IssueCollectContext(BuildTarget.Android, "ads")), Is.Empty);
         }
         [Test] public void MissingSettingsIsOptionalAuthoringInfo() {
