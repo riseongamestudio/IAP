@@ -63,9 +63,16 @@ The package registers typed Core actions for project-owned IAP authoring. They n
 ## Quick start
 
 ```csharp
-var result = await IapSdk.PurchaseAsync(IapProductId.Gems);
-if (!result.IsSuccess && result.Code is not IapCode.Canceled)
-    Debug.LogWarning(result);
+using Cysharp.Threading.Tasks;
+using RiseOn.Iap;
+using UnityEngine;
+
+public sealed class Shop  {
+    public static async UniTask BuyGemsAsync() {
+        var result = await IapSdk.PurchaseAsync(IapProductId.Gems);   // product "Gems" of your IAP catalog
+        if (!result.IsSuccess && result.Code is not IapCode.Canceled) Debug.LogWarning(result);
+    }
+}
 ```
 
 Buying and restoring wait for Boot and the store's first answer by themselves. Read `IapSdk.Product` and `IapSdk.Owns` only after `await IapSdk.Boot.WhenReady()`; `IapSdk.IsReady` says the store has answered. Use `IapSdk.RestoreAsync()` from the App Store restore action.

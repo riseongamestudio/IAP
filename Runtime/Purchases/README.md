@@ -13,6 +13,7 @@ runtime assembly. `GrantAsync` is `protected internal`, so implement it explicit
 
 ```csharp
 using System;
+using System.Collections.Generic;
 using Cysharp.Threading.Tasks;
 using RiseOn.Iap;
 using Sirenix.OdinInspector;
@@ -24,7 +25,8 @@ public sealed class GemsGranter : IIapGranter {
     private int gems = 100;
 
     async UniTask IIapGranter.GrantAsync(IapOrder order) {
-        await Save.WaitUntilLoadedAsync();
+        // Save is your game's save.
+        await Save.LoadAsync();
         if (!Save.GrantedTransactions.Contains(order.TransactionId)) {
             Save.Gems += gems * order.Quantity;
             Save.GrantedTransactions.Add(order.TransactionId);
@@ -32,6 +34,13 @@ public sealed class GemsGranter : IIapGranter {
 
         // Also for an id already held: an earlier write may have failed, leaving it in memory only.
         await Save.WriteAsync();
+    }
+
+    private static class Save {
+        public static int Gems;
+        public static readonly HashSet<string> GrantedTransactions = new();
+        public static UniTask LoadAsync() => UniTask.CompletedTask;    // replace with your storage
+        public static UniTask WriteAsync() => UniTask.CompletedTask;   // replace with your storage
     }
 }
 ```
@@ -60,9 +69,17 @@ event handler: an exception there could cause the content to be granted again.
 ## Calling from the game
 
 ```csharp
-var result = await IapSdk.PurchaseAsync(IapProductId.Gems);
-var price = IapSdk.Product(IapProductId.Gems).Price;
-var ownsNoAds = IapSdk.Owns(IapProductId.NoAds);
+using Cysharp.Threading.Tasks;
+using RiseOn.Iap;
+
+public sealed class Shop  {
+    // "Gems" and "NoAds" are products of your IAP catalog.
+    public static async UniTask BuyAsync() {
+        var result = await IapSdk.PurchaseAsync(IapProductId.Gems);
+        var price = IapSdk.Product(IapProductId.Gems).Price;
+        var ownsNoAds = IapSdk.Owns(IapProductId.NoAds);
+    }
+}
 ```
 
 `IapProductId` is generated from the catalog. `PurchaseAsync` returns
