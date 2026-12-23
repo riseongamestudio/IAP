@@ -103,7 +103,7 @@ namespace RiseOn.Iap.Tests {
                 Assert.That(native.attempts, Is.EqualTo(1));
                 Assert.That(IapSdk.IsReady, Is.False);
                 native.fail = false;
-                result = await IapSdk.Boot.RecoverAsync(BootAction.Retry, null, default);
+                result = await IapSdk.Boot.ExecuteAsync(null, default);
                 Assert.That(result.Outcome, Is.EqualTo(BootOutcome.Succeeded));
                 Assert.That(native.attempts, Is.EqualTo(2), "Retry must call the store again.");
                 Assert.That(IapSdk.IsReady, Is.True);

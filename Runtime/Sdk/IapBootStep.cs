@@ -8,7 +8,7 @@ namespace RiseOn.Iap {
     internal sealed class IapBootStep : BootStep {
         internal enum Stage { Connect }
         public override BootStepSettings CreateDefaults() {
-            var result = new BootStepSettings { Background = true };
+            var result = new BootStepSettings { Background = true, Options = new BootFailureOptions() };
             result.Stages.Add(new("Connect", "Connecting store"));
             return result;
         }
@@ -25,12 +25,8 @@ namespace RiseOn.Iap {
                     : BootResult.Skipped("No IAP products are configured.", true);
             } catch (OperationCanceledException) { return BootResult.Canceled("IAP startup canceled."); }
             catch (Exception error) {
-                return BootResult.Failed(new BootFailure("RiseOn.Iap", error.GetType().Name, "Connect", "Store connection failed", string.IsNullOrWhiteSpace(error.Message) ? "The store did not connect." : error.Message, new[] { BootAction.Retry }, exception: error));
+                return BootResult.Failed(new BootFailure("RiseOn.Iap", error.GetType().Name, "Connect", "Store connection failed", string.IsNullOrWhiteSpace(error.Message) ? "The store did not connect." : error.Message, exception: error));
             }
-        }
-        public override UniTask<BootResult> RecoverAsync(BootAction action, BootContext context, CancellationToken token) {
-            if (action is not BootAction.Retry) throw new InvalidOperationException("IAP supports Retry only.");
-            return ExecuteAsync(context, token);
         }
     }
 }

@@ -36,7 +36,7 @@ ledger remains responsible for durable exactly-once content delivery.
 
 | Situation | Pack behavior |
 |---|---|
-| Store connection fails | Retry retryable errors; report terminal errors and expose Bootstrap Retry. |
+| Store connection fails | Retry retryable errors; report terminal errors. **On failure** in the step decides what follows; the default is to continue. |
 | Products are unavailable | Keep the product unavailable and retry according to Unity IAP. |
 | A purchase is unverified | Log the failure, do not grant, and leave it unconfirmed. |
 | A Consumable has no granter | Log the configuration error and leave the purchase pending. |

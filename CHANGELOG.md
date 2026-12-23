@@ -1,5 +1,9 @@
 # Change log
 
+## [10.0.0] - 2026-12-23
+
+- **Breaking:** needs RiseOn.Bootstrap 9. What happens when the step fails is now chosen in the step's own settings on the Bootstrap page. The default is to continue, as before.
+
 ## [9.0.1] - 2026-12-23
 
 - Buying a product the account already owns, for example one bought on another device, returns `Restored` and updates `Owns`. It returned `Failed` until the next launch.
