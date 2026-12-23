@@ -65,6 +65,11 @@ namespace RiseOn.Iap {
                 return;
             }
 
+            if (Owns(this, product.definition.storeSpecificId)) {
+                PurchaseCallback?.OnPurchaseFailed(new FailedOrder(cart, PurchaseFailureReason.DuplicateTransaction, "Already owned on the fake store"));
+                return;
+            }
+
             IapFakeStoreSheet.Show(product.metadata, Type(product.definition), settings.fakeStoreSortingOrder, answer => {
                 var info = new Info(Guid.NewGuid().ToString());
                 switch (answer) {
@@ -115,10 +120,10 @@ namespace RiseOn.Iap {
 
         public override void CheckEntitlement(ProductDefinition product) {
             EntitlementCallback?.OnCheckEntitlement(product, Owns(this, product.storeSpecificId) ? EntitlementStatus.FullyEntitled : EntitlementStatus.NotEntitled);
+        }
 
-            static bool Owns(IapFakeStore context, string storeId) {
-                return context.owned.Any(order => order.CartOrdered.Items().Any(item => item.Product.definition.storeSpecificId == storeId));
-            }
+        private static bool Owns(IapFakeStore context, string storeId) {
+            return context.owned.Any(order => order.CartOrdered.Items().Any(item => item.Product.definition.storeSpecificId == storeId));
         }
 
         // Unity IAP's own order info is internal; a fake order has no store's details.

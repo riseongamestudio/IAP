@@ -38,7 +38,7 @@ Install Odin Inspector first. Then add this to `Packages/manifest.json`. Keep th
     { "name": "OpenUPM", "url": "https://package.openupm.com", "scopes": ["com.cysharp", "com.annulusgames"] }
   ],
   "dependencies": {
-    "com.riseon.iap": "9.0.0"
+    "com.riseon.iap": "9.0.1"
   }
 }
 ```
@@ -81,7 +81,8 @@ Buying and restoring wait for Boot and the store's first answer by themselves. R
 
 | Code | Meaning | What to do |
 |---|---|---|
-| Purchased, Restored | Success | Nothing; the granter and `OwnershipChanged` already ran |
+| Purchased | Bought now | Nothing; the granter and `OwnershipChanged` already ran |
+| Restored | The account owns it: after `RestoreAsync`, or when the player buys a product they already have | Nothing; `Owns` is up to date and no new charge was made |
 | Deferred | The purchase waits for approval | Give nothing now; the grant comes when the store approves |
 | Canceled | The player closed the payment sheet | Nothing |
 | NotReady | IAP did not start | Add `IapSdk.Boot` to the boot profile and check its result |

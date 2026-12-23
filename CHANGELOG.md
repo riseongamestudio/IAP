@@ -1,5 +1,10 @@
 # Change log
 
+## [9.0.1] - 2026-12-23
+
+- Buying a product the account already owns, for example one bought on another device, returns `Restored` and updates `Owns`. It returned `Failed` until the next launch.
+- The fake store refuses to sell an owned product again, as Google Play does.
+
 ## [9.0.0] - 2026-12-23
 
 - **Breaking:** needs RiseOn.Bootstrap 7, whose boot steps return `UniTask`.

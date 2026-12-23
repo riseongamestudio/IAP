@@ -39,6 +39,8 @@ namespace RiseOn.Iap {
     public enum IapCode {
         /// <summary>A consumable was granted and saved, or ownership was recorded, and confirmation was sent; IapSdk.Purchased reports the store's successful callback.</summary>
         Purchased
+
+        /// <summary>The account owns it: after a restore, or when the player buys a product they already have. Nothing is charged.</summary>
       , Restored
 
         /// <summary>Waiting for approval (Ask to Buy, a pending payment); the grant comes when the store approves, maybe in a later session.</summary>

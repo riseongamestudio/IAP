@@ -482,6 +482,7 @@ namespace RiseOn.Iap {
                 var ownerStore = store;
                 var transaction = pending.Info.TransactionID;
                 var requested   = Answers(pending);
+                if (requested) running.Granting = true;
                 var (product, id, type, quantity) = Describe(pending);
                 var order       = new IapOrder(pending, product, id, type, quantity, requested);
 
@@ -567,10 +568,34 @@ namespace RiseOn.Iap {
         private static void OnPurchaseFailed(FailedOrder order) {
             if (order.FailureReason is not PurchaseFailureReason.UserCancelled) Debug.LogWarning($"{nameof(IapSdk)}: purchase of {Describe(order).id} failed ({order.FailureReason})");
             if (!Answers(order)) return;
+            if (order.FailureReason is PurchaseFailureReason.DuplicateTransaction) {
+                AnswerAlreadyOwnedAsync(running, order).Forget();
+                return;
+            }
+
             var canceled = order.FailureReason is PurchaseFailureReason.UserCancelled;
             var message = canceled ? "The player closed the payment sheet. No action is needed." : "The store did not complete the purchase. Let the player try again.";
             if (!string.IsNullOrEmpty(order.Details)) message += " Store: " + order.Details;
             Finish(Failure(canceled ? IapCode.Canceled : IapCode.Failed, nameof(PurchaseAsync), message, order.FailureReason.ToString()));
+
+            // The account already has the product, for example bought on another device: its purchases are read again, as every retry would fail the same way.
+            static async UniTaskVoid AnswerAlreadyOwnedAsync(Running current, FailedOrder failed) {
+                await FetchOwnershipAsync();
+                // An earlier unfinished purchase came back with them: its grant ends this one.
+                if (running != current || current.Granting) return;
+
+                var (_, id, type, _) = Describe(failed);
+                if (owned.Contains(id)) {
+                    Finish(Result<IapCode>.Success(IapCode.Restored));
+                    return;
+                }
+
+                var reason = type is IapProductType.Consumable
+                    ? "An earlier purchase of this product is not finished. Its content is given when the store hands it over again, at the latest at the next launch; let the player buy again after that."
+                    : "The store says the account owns this product but did not return its purchase. Let the player try again or restore.";
+                if (!string.IsNullOrEmpty(failed.Details)) reason += " Store: " + failed.Details;
+                Finish(Failure(IapCode.Failed, nameof(PurchaseAsync), reason, failed.FailureReason.ToString()));
+            }
         }
 
         private static void OnPurchaseDeferred(DeferredOrder order) {
@@ -787,6 +812,7 @@ namespace RiseOn.Iap {
         private sealed class Running {
             public readonly string StoreId;
             public readonly UniTaskCompletionSource<Result<IapCode>> Source = new();
+            public bool Granting;
 
             public Running(string storeId) {
                 StoreId = storeId;
