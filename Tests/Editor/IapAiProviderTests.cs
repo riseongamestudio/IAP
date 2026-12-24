@@ -24,7 +24,7 @@ namespace RiseOn.Iap.Editor.Tests {
             Assert.That(ProviderRegistry.TryGetProvider("iap", out var provider), Is.True);
             Assert.That(provider.Id, Is.EqualTo("iap"));
             Assert.That(provider.DisplayName, Is.EqualTo("RiseOn IAP"));
-            Assert.That(IssueService.DescribeActions("iap").Select(action => action.id), Is.EquivalentTo(new[] { IapSetupAction.Create, IapSetupAction.PreviewCatalog, IapSetupAction.ApplyCatalog }));
+            Assert.That(IssueService.DescribeActions("iap").Select(action => action.id), Is.EquivalentTo(new[] { IapSetupAction.Create, IapSetupAction.PreviewCatalog, IapSetupAction.ApplyCatalog, IapFakeAccountAction.Id }));
             Assert.That(provider.Collect(new IssueCollectContext(BuildTarget.Android, "ads")), Is.Empty);
         }
         [Test] public void MissingSettingsIsOptionalAuthoringInfo() {

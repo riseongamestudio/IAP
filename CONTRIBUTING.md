@@ -1,6 +1,6 @@
 # Contributing to IAP
 
-Read the [RiseOn tooling rules](https://github.com/riseongamestudio/upm/blob/422b91cb6ffd30371ef12b862f6ba5b99ddd7e7a/CONTRIBUTING.md)
+Read the [RiseOn tooling rules](https://github.com/riseongamestudio/upm/blob/535f3869b14363da010ac6d194025efe83ba8766/CONTRIBUTING.md)
 before changing the package. Use Python 3.11+ and the pinned launcher:
 
 ```text

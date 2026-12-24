@@ -95,6 +95,22 @@ namespace RiseOn.Iap.Editor {
             DrawApply(settings, catalog.Length == 0);
 
             tree.Draw(settings);
+            DrawFakeAccount(settings);
+
+            // Stands in for the store's own subscription and refund pages.
+            static void DrawFakeAccount(IapSettings settings) {
+                var kept = settings.Products.Where(entry => entry.Type is not IapProductType.Consumable && !string.IsNullOrWhiteSpace(entry.Id)).ToArray();
+                if (kept.Length == 0) return;
+                using var section = Section.Foldout("RiseOn.Iap.FakeAccount", "Fake store account", "What the account you buy with in the Editor owns, kept for you only. "
+                    + "Untick a product to end a subscription or refund a purchase, tick it as if it was bought on another device. "
+                    + "While the build target is iOS a running game is told of a loss at once, as the App Store does. Everything else it learns at the next Play or from RestoreAsync.");
+                if (!section.Open) return;
+                foreach (var entry in kept) {
+                    var id   = settings.StoreId(entry.Id);
+                    var owns = IapFakeAccount.Owns(id);
+                    if (EditorGUILayout.Toggle(new GUIContent(entry.Id, entry.Type is IapProductType.Subscription ? "Subscription" : "Non-consumable"), owns) != owns) IapFakeAccount.Set(id, !owns);
+                }
+            }
 
             static void DrawApply(IapSettings settings, bool canApplyCatalog) {
                 var state = IapProductsFile.ReadPage(settings, canApplyCatalog);

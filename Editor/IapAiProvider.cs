@@ -57,6 +57,7 @@ namespace RiseOn.Iap.Editor {
             ProviderRegistry.Register<EmptyActionInput>(new IapSetupAction(IapSetupAction.Create), actions);
             ProviderRegistry.Register<EmptyActionInput>(new IapSetupAction(IapSetupAction.PreviewCatalog), actions);
             ProviderRegistry.Register<EmptyActionInput>(new IapSetupAction(IapSetupAction.ApplyCatalog), actions);
+            ProviderRegistry.Register<IapFakeAccountInput>(new IapFakeAccountAction(), actions);
             ProviderRegistry.Register(new IapIssueProvider(), actions.ToArray());
         }
     }

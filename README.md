@@ -38,7 +38,7 @@ Install Odin Inspector first. Then add this to `Packages/manifest.json`. Keep th
     { "name": "OpenUPM", "url": "https://package.openupm.com", "scopes": ["com.cysharp", "com.annulusgames"] }
   ],
   "dependencies": {
-    "com.riseon.iap": "10.0.0"
+    "com.riseon.iap": "10.1.0"
   }
 }
 ```
@@ -96,7 +96,7 @@ Buying and restoring wait for Boot and the store's first answer by themselves. R
 - Catalog settings and generated product IDs.
 - Purchase granters for exactly-once consumable delivery.
 - `IapSdk` startup, readiness, receipt, ownership, and deferred-purchase APIs.
-- Fake Store for Editor tests without real charges.
+- Fake Store for Editor tests without real charges. **Fake store account** on the settings page ends a subscription, refunds a purchase, or adds one bought on another device.
 
 ## Change log
 

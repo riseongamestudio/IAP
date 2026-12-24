@@ -253,7 +253,7 @@ namespace RiseOn.Iap {
 
             // Only the Editor or an explicit mobile test build uses the fake store.
             if (Application.isEditor || Settings.FakeStore) {
-                fakeStore = new IapFakeStore(Settings);
+                fakeStore = new IapFakeStore(Settings, id => store.GetProducts().FirstOrDefault(product => product.definition.storeSpecificId == id));
                 UnityIAPServices.AddNewCustomStore(fakeStore);
             }
 
@@ -345,6 +345,7 @@ namespace RiseOn.Iap {
                 target.OnPurchaseFailed       += OnPurchaseFailed;
                 target.OnPurchaseDeferred     += OnPurchaseDeferred;
                 if (target.AppleStoreExtendedPurchaseService != null) target.AppleStoreExtendedPurchaseService.OnEntitlementRevoked += OnEntitlementRevoked;
+                if (fakeStore != null) IapFakeAccount.Lost += OnFakeProductLost;
             } else {
                 target.OnStoreConnected       -= OnStoreConnected;
                 target.OnStoreDisconnected    -= OnStoreDisconnected;
@@ -357,6 +358,7 @@ namespace RiseOn.Iap {
                 target.OnPurchaseFailed       -= OnPurchaseFailed;
                 target.OnPurchaseDeferred     -= OnPurchaseDeferred;
                 if (target.AppleStoreExtendedPurchaseService != null) target.AppleStoreExtendedPurchaseService.OnEntitlementRevoked -= OnEntitlementRevoked;
+                if (fakeStore != null) IapFakeAccount.Lost -= OnFakeProductLost;
             }
         }
 
@@ -608,6 +610,10 @@ namespace RiseOn.Iap {
             running = null;
             Raise(Deferred, handler => handler(deferred));
             done.Source.TrySetResult(Failure(IapCode.Deferred, nameof(PurchaseAsync), "The purchase waits for approval. Give nothing now; the content is granted when the store approves, maybe in a later session."));
+        }
+
+        private static void OnFakeProductLost(string storeId) {
+            if (IapFakeStoreSheet.Look.Current.Apple) OnEntitlementRevoked(storeId);
         }
 
         private static void OnEntitlementRevoked(string storeId) {

@@ -10,7 +10,7 @@ namespace RiseOn.Iap {
     /// <summary>
     /// The pack's fake store, through Unity IAP's custom store API: products as the catalog's Title, Description and Price, and each purchase ended on <see cref="IapFakeStoreSheet"/>.<br/>
     /// A slow test card or Ask to Buy holds the purchase, then approves or declines it a few seconds later, as a store's answer arrives outside the purchase.<br/>
-    /// Owned products last for the session, as in Unity's own fake store.
+    /// <see cref="IapFakeAccount"/> holds what the account owns.
     /// </summary>
     internal sealed class IapFakeStore : Store, IStoreWrapper {
         public const string Name     = "RiseOnFake";
@@ -22,13 +22,17 @@ namespace RiseOn.Iap {
         private const float HeldSeconds = 8;
 
         private readonly IapSettings settings;
-        private readonly List<ConfirmedOrder> owned = new();
+        private readonly Func<string, Product> find;
 
         // Products with a held purchase not yet answered: buying one again fails, as on the stores, so the held answer never meets a new purchase of it.
         private readonly HashSet<string> held = new();
         private ConnectionState state;
 
-        public IapFakeStore(IapSettings settings) => this.settings = settings;
+        /// <param name="find">The product with a store id, once the store returned the products.</param>
+        public IapFakeStore(IapSettings settings, Func<string, Product> find = null) {
+            this.settings = settings;
+            this.find     = find;
+        }
 
         Store IStoreWrapper.instance => this;
         string IStoreWrapper.name => Name;
@@ -55,7 +59,11 @@ namespace RiseOn.Iap {
         }
 
         public override void FetchPurchases() {
-            PurchaseFetchCallback?.OnAllPurchasesRetrieved(owned.Cast<Order>().ToList());
+            var orders = new List<Order>();
+            foreach (var id in IapFakeAccount.Owned) {
+                if (find?.Invoke(id) is { } product) orders.Add(new ConfirmedOrder(new Cart(new CartItem(product)), new Info("fake-" + id)));
+            }
+            PurchaseFetchCallback?.OnAllPurchasesRetrieved(orders);
         }
 
         public override void Purchase(ICart cart) {
@@ -65,7 +73,7 @@ namespace RiseOn.Iap {
                 return;
             }
 
-            if (Owns(this, product.definition.storeSpecificId)) {
+            if (IapFakeAccount.Owns(product.definition.storeSpecificId)) {
                 PurchaseCallback?.OnPurchaseFailed(new FailedOrder(cart, PurchaseFailureReason.DuplicateTransaction, "Already owned on the fake store"));
                 return;
             }
@@ -113,17 +121,13 @@ namespace RiseOn.Iap {
         public override void FinishTransaction(PendingOrder order) {
             var transaction = order.Info.TransactionID;
             var definition  = order.CartOrdered.Items().First().Product.definition;
-            if (definition.type is not ProductType.Consumable && owned.All(other => other.Info.TransactionID != transaction)) owned.Add(new ConfirmedOrder(order.CartOrdered, order.Info));
+            if (definition.type is not ProductType.Consumable) IapFakeAccount.Set(definition.storeSpecificId, true);
 
             ConfirmCallback?.OnConfirmOrderSucceeded(transaction);
         }
 
         public override void CheckEntitlement(ProductDefinition product) {
-            EntitlementCallback?.OnCheckEntitlement(product, Owns(this, product.storeSpecificId) ? EntitlementStatus.FullyEntitled : EntitlementStatus.NotEntitled);
-        }
-
-        private static bool Owns(IapFakeStore context, string storeId) {
-            return context.owned.Any(order => order.CartOrdered.Items().Any(item => item.Product.definition.storeSpecificId == storeId));
+            EntitlementCallback?.OnCheckEntitlement(product, IapFakeAccount.Owns(product.storeSpecificId) ? EntitlementStatus.FullyEntitled : EntitlementStatus.NotEntitled);
         }
 
         // Unity IAP's own order info is internal; a fake order has no store's details.

@@ -1,5 +1,10 @@
 # Change log
 
+## [10.1.0] - 2026-12-24
+
+- **Fake store account** on the settings page shows what the Editor's fake account owns and changes it: end a subscription, refund a purchase, or own a product bought on another device. While the build target is iOS a running game is told of a loss at once, as the App Store does. `iap.fakeaccount.set` does the same from the CLI.
+- In the Editor the fake account keeps its purchases between Play sessions, as the stores do. A build with the Fake Store still forgets them when it closes.
+
 ## [10.0.0] - 2026-12-23
 
 - **Breaking:** needs RiseOn.Bootstrap 9. What happens when the step fails is now chosen in the step's own settings on the Bootstrap page. The default is to continue, as before.
