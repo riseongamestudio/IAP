@@ -11,6 +11,7 @@
     "com.unity.purchasing": "5.4.3",
     "com.riseon.core": "8.1.0",
     "com.cysharp.unitask": "2.5.11",
+    "com.unity.nuget.newtonsoft-json": "3.2.2",
     "com.unity.modules.uielements": "1.0.0",
     "com.riseon.bootstrap": "9.0.0"
   },
