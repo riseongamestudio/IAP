@@ -248,7 +248,7 @@ namespace RiseOn.Iap.Editor {
         }
 
         private static string FileText() {
-            return File.Exists(Path) ? File.ReadAllText(Path) : "";
+            return GeneratedText.Read(Path);
         }
 
         internal static void ReloadCheckpoint() {

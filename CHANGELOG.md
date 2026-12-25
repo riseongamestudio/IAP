@@ -1,5 +1,9 @@
 # Change log
 
+## [10.1.2] - 2026-12-25
+
+- A checkout that changes line endings, which Git does on Windows, no longer makes the generated products look edited or out of date.
+
 ## [10.1.1] - 2026-12-25
 
 - The popup for a failed start, when chosen in the step's settings, has its own words instead of a general message.
