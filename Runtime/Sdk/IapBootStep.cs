@@ -8,7 +8,7 @@ namespace RiseOn.Iap {
     internal sealed class IapBootStep : BootStep {
         internal enum Stage { Connect }
         public override BootStepSettings CreateDefaults() {
-            var result = new BootStepSettings { Background = true, Options = new BootFailureOptions() };
+            var result = new BootStepSettings { Background = true, Options = new BootFailureOptions { Title = "Can't reach the store", Message = "Check your internet connection and try again, or play now and buy later.", ContinueFromAttempt = 1 } };
             result.Stages.Add(new("Connect", "Connecting store"));
             return result;
         }

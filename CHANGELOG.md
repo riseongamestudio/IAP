@@ -1,5 +1,9 @@
 # Change log
 
+## [10.1.1] - 2026-12-25
+
+- The popup for a failed start, when chosen in the step's settings, has its own words instead of a general message.
+
 ## [10.1.0] - 2026-12-24
 
 - **Fake store account** on the settings page shows what the Editor's fake account owns and changes it: end a subscription, refund a purchase, or own a product bought on another device. While the build target is iOS a running game is told of a loss at once, as the App Store does. `iap.fakeaccount.set` does the same from the CLI.
