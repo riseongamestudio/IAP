@@ -1,5 +1,9 @@
 # Change log
 
+## [10.1.4] - 2026-12-31
+
+- Match the fake store product card and Play purchase buttons to vendor references, and hide idle scroll bars while retaining scrolling and purchase decisions.
+
 ## [10.1.3] - 2026-12-28
 
 - In the Editor, clearing the game's data or renaming the game no longer empties the **Fake store account**, so restoring purchases after a reinstall can be tried. The store keeps purchases on a device too. It is kept for you and this project, in `UserSettings/RiseOn`. Purchases made with the fake store before this version start over.

@@ -38,7 +38,7 @@ Install Odin Inspector first. Then add this to `Packages/manifest.json`. Keep th
     { "name": "OpenUPM", "url": "https://package.openupm.com", "scopes": ["com.cysharp", "com.annulusgames"] }
   ],
   "dependencies": {
-    "com.riseon.iap": "10.1.3"
+    "com.riseon.iap": "10.1.4"
   }
 }
 ```
@@ -105,3 +105,4 @@ See [CHANGELOG.md](CHANGELOG.md).
 ## License
 
 MIT. See [LICENSE.md](LICENSE.md).
+The fake store drawing follows [Google's purchase flow](https://developer.android.com/google/play/billing/integrate) and [Apple's payment sheet](https://developer.apple.com/documentation/advancedcommerceapi/creating-your-purchases). Test-only outcome controls stay labeled Fake Store; no real account or payment is used.

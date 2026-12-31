@@ -76,23 +76,23 @@ namespace RiseOn.Iap {
         private const float PageTime = 0.12f;
 
         private static readonly Palette playLight = new() {
-            Surface = Hex(0xFFFFFF), Ink = Hex(0x1F1F1F), Muted = Hex(0x444746), Rule = Hex(0xC4C7C5), Accent = Hex(0x0B57D0), OnAccent = Color.white,
-            Good = Hex(0x1E8E3E), Bad = Hex(0xD93025), Chip = Hex(0xE9EEF6), ChipInk = Hex(0x1F1F1F), Dim = new Color(0, 0, 0, .32f)
+            Surface = Hex(0xFFFFFF), Ink = Hex(0x1F1F1F), Muted = Hex(0x444746), Rule = Hex(0xC4C7C5), Accent = Hex(0x01875F), OnAccent = Color.white,
+            Good = Hex(0x1E8E3E), Bad = Hex(0xD93025), Chip = Color.clear, ChipInk = Hex(0x1F1F1F), Dim = new Color(0, 0, 0, .32f)
         };
 
         private static readonly Palette playDark = new() {
-            Surface = Hex(0x131314), Ink = Hex(0xE3E3E3), Muted = Hex(0xC4C7C5), Rule = Hex(0x444746), Accent = Hex(0xA8C7FA), OnAccent = Hex(0x062E6F),
-            Good = Hex(0x6DD58C), Bad = Hex(0xF2B8B5), Chip = Hex(0x282A2C), ChipInk = Hex(0xE3E3E3), Dim = new Color(0, 0, 0, .6f)
+            Surface = Hex(0x131314), Ink = Hex(0xE3E3E3), Muted = Hex(0xC4C7C5), Rule = Hex(0x444746), Accent = Hex(0x00A173), OnAccent = Color.white,
+            Good = Hex(0x6DD58C), Bad = Hex(0xF2B8B5), Chip = Color.clear, ChipInk = Hex(0xE3E3E3), Dim = new Color(0, 0, 0, .6f)
         };
 
         // Apple's glass lets the game through, and nothing dims the game behind it.
         private static readonly Palette appleLight = new() {
-            Surface = new Color(1, 1, 1, .74f), Card = Color.white, Ink = Color.black, Muted = Hex(0x8A8A8E), Rule = Hex(0xC6C6C8), Accent = Hex(0x0088FF),
+            Surface = new Color(.95f, .95f, .97f, .94f), Card = Color.white, Ink = Color.black, Muted = Hex(0x8A8A8E), Rule = Hex(0xC6C6C8), Accent = Hex(0x0088FF),
             OnAccent = Color.white, Good = Hex(0x0088FF), Bad = Hex(0xFF383C), Chip = new Color(0, 0, 0, .06f), ChipInk = Color.black, Dim = Color.clear
         };
 
         private static readonly Palette appleDark = new() {
-            Surface = new Color(.11f, .11f, .12f, .78f), Card = Hex(0x2C2C2E), Ink = Color.white, Muted = Hex(0x8D8D93), Rule = Hex(0x38383A), Accent = Hex(0x0091FF),
+            Surface = new Color(.14f, .14f, .15f, .94f), Card = Hex(0x2C2C2E), Ink = Color.white, Muted = Hex(0x8D8D93), Rule = Hex(0x38383A), Accent = Hex(0x0091FF),
             OnAccent = Color.white, Good = Hex(0x0091FF), Bad = Hex(0xFF4245), Chip = new Color(1, 1, 1, .1f), ChipInk = Color.white, Dim = Color.clear
         };
 
@@ -215,6 +215,7 @@ namespace RiseOn.Iap {
             root.Add(sheet);
             var scroll = new ScrollView(ScrollViewMode.Vertical) { name = "Pages" };
             scroll.horizontalScrollerVisibility = ScrollerVisibility.Hidden;
+            scroll.verticalScrollerVisibility = ScrollerVisibility.Hidden;
             scroll.AddToClassList("iap-pages");
             sheet.Add(scroll);
             main = new VisualElement { name = "Purchase" };
@@ -272,12 +273,21 @@ namespace RiseOn.Iap {
                 box.AddToClassList("iap-card");
                 box.style.backgroundColor = context.colors.Card;
                 context.main.Add(box);
-                context.Label(box, context.product.localizedTitle, 16);
-                context.Label(box, Application.productName, 14, true);
+                var productRow = Row(box);
+                var icon = new VisualElement { name = "Icon" };
+                icon.AddToClassList("iap-icon");
+                icon.style.width = icon.style.minWidth = icon.style.height = 52;
+                icon.style.backgroundColor = Hex(0x01875F);
+                productRow.Add(icon);
+                var productNames = new VisualElement();
+                productNames.style.flexGrow = productNames.style.flexShrink = 1;
+                productRow.Add(productNames);
+                context.Label(productNames, context.product.localizedTitle, 16);
+                context.Label(productNames, Application.productName, 14, true);
                 var subscription = context.type is IapProductType.Subscription;
-                context.Label(box, subscription ? "Subscription" : "In-App Purchase", 14, true);
+                context.Label(productNames, subscription ? "Subscription" : "In-App Purchase", 14, true);
                 context.Rule(box);
-                context.Label(box, context.product.localizedPriceString, 19);
+                context.Label(box, context.product.localizedPriceString, 19).style.unityFontStyleAndWeight = FontStyle.Bold;
                 context.Label(box, subscription ? "Cancel anytime in Settings > Apple Account at least a day before each renewal date. Plan automatically renews until canceled." : "One-time charge", 14, true);
                 context.Rule(box);
                 context.Label(box, "For testing purposes only. You will not be charged for confirming this purchase.", 14);
@@ -507,6 +517,11 @@ namespace RiseOn.Iap {
                 clicked();
             }) { text = text, name = name };
             button.style.backgroundColor = primary ? colors.Accent : colors.Chip;
+            button.style.unityFontStyleAndWeight = FontStyle.Normal;
+            button.style.letterSpacing = 0;
+            if (!look.Apple) {
+                button.style.borderTopLeftRadius = button.style.borderTopRightRadius = button.style.borderBottomLeftRadius = button.style.borderBottomRightRadius = 4;
+            }
             button.style.color = primary ? colors.OnAccent : colors.ChipInk;
             parent.Add(button);
             return button;
