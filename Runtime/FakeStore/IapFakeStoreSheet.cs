@@ -76,13 +76,13 @@ namespace RiseOn.Iap {
         private const float PageTime = 0.12f;
 
         private static readonly Palette playLight = new() {
-            Surface = Hex(0xFFFFFF), Ink = Hex(0x1F1F1F), Muted = Hex(0x444746), Rule = Hex(0xC4C7C5), Accent = Hex(0x01875F), OnAccent = Color.white,
-            Good = Hex(0x1E8E3E), Bad = Hex(0xD93025), Chip = Color.clear, ChipInk = Hex(0x1F1F1F), Dim = new Color(0, 0, 0, .32f)
+            Surface = Hex(0xFFFFFF), Ink = Hex(0x1F1F1F), Muted = Hex(0x444746), Rule = Hex(0xC4C7C5), Accent = Hex(0x0B57D0), OnAccent = Color.white,
+            Good = Hex(0x1E8E3E), Bad = Hex(0xD93025), Chip = Hex(0xE9EEF6), ChipInk = Hex(0x1F1F1F), Dim = new Color(0, 0, 0, .32f)
         };
 
         private static readonly Palette playDark = new() {
-            Surface = Hex(0x131314), Ink = Hex(0xE3E3E3), Muted = Hex(0xC4C7C5), Rule = Hex(0x444746), Accent = Hex(0x00A173), OnAccent = Color.white,
-            Good = Hex(0x6DD58C), Bad = Hex(0xF2B8B5), Chip = Color.clear, ChipInk = Hex(0xE3E3E3), Dim = new Color(0, 0, 0, .6f)
+            Surface = Hex(0x131314), Ink = Hex(0xE3E3E3), Muted = Hex(0xC4C7C5), Rule = Hex(0x444746), Accent = Hex(0xA8C7FA), OnAccent = Hex(0x062E6F),
+            Good = Hex(0x6DD58C), Bad = Hex(0xF2B8B5), Chip = Hex(0x282A2C), ChipInk = Hex(0xE3E3E3), Dim = new Color(0, 0, 0, .6f)
         };
 
         // Apple's glass lets the game through, and nothing dims the game behind it.
@@ -274,11 +274,8 @@ namespace RiseOn.Iap {
                 box.style.backgroundColor = context.colors.Card;
                 context.main.Add(box);
                 var productRow = Row(box);
-                var icon = new VisualElement { name = "Icon" };
-                icon.AddToClassList("iap-icon");
+                var icon = Icon(context, productRow);
                 icon.style.width = icon.style.minWidth = icon.style.height = 52;
-                icon.style.backgroundColor = Hex(0x01875F);
-                productRow.Add(icon);
                 var productNames = new VisualElement();
                 productNames.style.flexGrow = productNames.style.flexShrink = 1;
                 productRow.Add(productNames);
@@ -303,16 +300,7 @@ namespace RiseOn.Iap {
                 if (context.wide) context.CloseButton(header);
                 context.Rule(context.main);
                 var item = Row(context.main);
-                var icon = new VisualElement { name = "Icon" };
-                icon.AddToClassList("iap-icon");
-                item.Add(icon);
-                var texture = GameIcon();
-                if (texture != null) icon.style.backgroundImage = Background.FromTexture2D(texture);
-                else {
-                    icon.style.backgroundColor = Hex(0x01875F);
-                    var initial = context.Label(icon, Application.productName.Length > 0 ? Application.productName.Substring(0, 1).ToUpperInvariant() : "", 18);
-                    initial.style.color = Color.white;
-                }
+                Icon(context, item);
                 var names = new VisualElement();
                 names.style.flexGrow = 1;
                 names.style.flexShrink = 1;
@@ -340,11 +328,25 @@ namespace RiseOn.Iap {
                 context.Label(context.main, subscription ? "This is a test subscription. You will not be charged." : "This is a test order, you will not be charged.", 14, true);
                 context.Label(context.main, $"By tapping \"{buy}\", you agree to the Google Play Terms of Service, Privacy Notice. More", 14, true);
                 context.ActionButton(context.main, buy, () => context.Commit(testCards[context.card].Answer), true, "Buy");
+            }
+
+            static VisualElement Icon(IapFakeStoreSheet context, VisualElement parent) {
+                var icon = new VisualElement { name = "Icon" };
+                icon.AddToClassList("iap-icon");
+                parent.Add(icon);
+                var texture = GameIcon();
+                if (texture != null) icon.style.backgroundImage = Background.FromTexture2D(texture);
+                else {
+                    icon.style.backgroundColor = Hex(0x01875F);
+                    var initial = context.Label(icon, Application.productName.Length > 0 ? Application.productName.Substring(0, 1).ToUpperInvariant() : "", 18);
+                    initial.style.color = Color.white;
+                }
+                return icon;
 
                 static Texture2D GameIcon() {
 #if UNITY_EDITOR
-                    foreach (var icon in UnityEditor.PlayerSettings.GetIcons(UnityEditor.Build.NamedBuildTarget.Unknown, UnityEditor.IconKind.Application)) {
-                        if (icon != null) return icon;
+                    foreach (var found in UnityEditor.PlayerSettings.GetIcons(UnityEditor.Build.NamedBuildTarget.Unknown, UnityEditor.IconKind.Application)) {
+                        if (found != null) return found;
                     }
 #endif
                     return null;
@@ -519,9 +521,6 @@ namespace RiseOn.Iap {
             button.style.backgroundColor = primary ? colors.Accent : colors.Chip;
             button.style.unityFontStyleAndWeight = FontStyle.Normal;
             button.style.letterSpacing = 0;
-            if (!look.Apple) {
-                button.style.borderTopLeftRadius = button.style.borderTopRightRadius = button.style.borderBottomLeftRadius = button.style.borderBottomRightRadius = 4;
-            }
             button.style.color = primary ? colors.OnAccent : colors.ChipInk;
             parent.Add(button);
             return button;

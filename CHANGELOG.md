@@ -2,7 +2,7 @@
 
 ## [10.1.4] - 2026-12-31
 
-- Match the fake store product card and Play purchase buttons to vendor references, and hide idle scroll bars while retaining scrolling and purchase decisions.
+- Show the game icon on the App Store sheet of the fake store, as Google Play's already did, and hide idle scroll bars while retaining scrolling and purchase decisions.
 
 ## [10.1.3] - 2026-12-28
 
